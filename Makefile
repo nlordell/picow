@@ -1,7 +1,13 @@
 PICO8 = pico8
 
+.PHONY: platform/sdl
+platform/sdl: platform/sdl/picow system ;
+
+platform/sdl/picow: platform/sdl/main.c
+	$(CC) -o $@ $< -Iinclude/ $$(pkg-config SDL3 --cflags --libs)
+
 .PHONY: system
-system: system/pico8.data.pod system/pico8.wasm
+system: system/pico8.data.pod system/pico8.wasm ;
 
 system/pico8.data.pod: export/pico8.js tools/extract-data-pod.exe system/.dir
 	tools/extract-data-pod.exe $< $@
@@ -20,7 +26,7 @@ export/%.p8.rom: carts/%.p8 export/.dir
 	$(PICO8) $< -export $@
 
 tools/%.exe: tools/%.c
-	$(CC) $< -o $@
+	$(CC) -o $@ $<
 
 .INTERMEDIATE: export/.dir system/.dir
 %/.dir:

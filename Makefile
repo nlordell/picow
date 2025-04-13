@@ -1,13 +1,28 @@
 PICO8 = pico8
 
-export/pico8.data.pod: export/pico8.js tools/extract-data-pod.exe
+.PHONY: system
+system: system/pico8.data.pod system/pico8.wasm
+
+system/pico8.data.pod: export/pico8.js tools/extract-data-pod.exe system/.dir
 	tools/extract-data-pod.exe $< $@
 
-tools/extract-data-pod.exe: tools/extract-data-pod.c
+system/pico8.wasm: export/pico8.wasm system/.dir
+	cp $< $@
+
+export/%.html export/%.js export/%.wasm: export/%.w ;
+export/%.w: carts/%.p8 export/.dir
+	$(PICO8) $< -export "-w $(@:.w=.html)"
+
+export/%.p8.png: carts/%.p8 export/.dir
+	$(PICO8) $< -export $@
+
+export/%.p8.rom: carts/%.p8 export/.dir
+	$(PICO8) $< -export $@
+
+tools/%.exe: tools/%.c
 	$(CC) $< -o $@
 
-export/pico8.html export/pico8.js export/pico8.wasm: export/pico8 ;
-
-.INTERMEDIATE: export/pico8
-export/pico8: export/cart.p8
-	$(PICO8) $< -export "-w $@.html"
+.INTERMEDIATE: export/.dir system/.dir
+%/.dir:
+	@mkdir -p $(dir $@)
+	@touch $@

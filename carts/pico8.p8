@@ -1,7 +1,7 @@
 pico-8 cartridge // http://www.pico-8.com
 version 42
 __lua__
--- cart
+-- PICO-8
 -- by @nlordell
 
 function _init()

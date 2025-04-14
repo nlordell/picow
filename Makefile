@@ -1,5 +1,8 @@
 PICO8 = pico8
 
+CLANG_FORMAT = clang-format
+CLANG_TIDY = clang-tidy
+
 .PHONY: platform/sdl
 platform/sdl: platform/sdl/picow system ;
 
@@ -32,3 +35,8 @@ tools/%.exe: tools/%.c
 %/.dir:
 	@mkdir -p $(dir $@)
 	@touch $@
+
+.PHONY: check
+check:
+	@$(CLANG_FORMAT) -i include/*.h src/*.c platform/*/*.c tools/*.c
+	@$(CLANG_TIDY) src/*.c --header-filter=include/ -- -Iinclude/ -Ilib/

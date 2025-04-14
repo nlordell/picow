@@ -21,7 +21,7 @@ union pw_pixel {
 };
 
 struct pw_png {
-  union pw_pixel image[160][205];
+  union pw_pixel image[205][160];
 };
 
 bool pw_png_decode(struct pw_png *png, uint8_t const *data, size_t datasize);

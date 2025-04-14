@@ -51,7 +51,7 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  FILE *o = fopen(argv[2], "w");
+  FILE *o = fopen(argv[2], "wb");
   check(o, "fopen(output)");
 
   size_t datalen = (size_t)(dataptr - data);

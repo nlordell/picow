@@ -3,7 +3,7 @@ PICO8 = pico8
 .PHONY: platform/sdl
 platform/sdl: platform/sdl/picow system ;
 
-platform/sdl/picow: platform/sdl/main.c
+platform/sdl/picow: platform/sdl/main.c src/png.c include/picow.h
 	$(CC) -o $@ $< src/png.c -Iinclude/ -Ilib/ $$(pkg-config SDL3 --cflags --libs)
 
 .PHONY: system

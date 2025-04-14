@@ -18,7 +18,7 @@ static inline void ensure(bool cond, char const *msg) {
   }
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[argc + 1]) {
   if (argc != 3) {
     printf("Usage: %s <pico8.js> <data.pod>\n", argv[0]);
     return EXIT_FAILURE;

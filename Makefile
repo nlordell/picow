@@ -4,7 +4,7 @@ PICO8 = pico8
 platform/sdl: platform/sdl/picow system ;
 
 platform/sdl/picow: platform/sdl/main.c
-	$(CC) -o $@ $< -Iinclude/ $$(pkg-config SDL3 --cflags --libs)
+	$(CC) -o $@ $< src/png.c -Iinclude/ -Ilib/ $$(pkg-config SDL3 --cflags --libs)
 
 .PHONY: system
 system: system/pico8.data.pod system/pico8.wasm ;

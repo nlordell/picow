@@ -25,25 +25,53 @@ static void usage(char const *name) {
 }
 
 static bool load_cart(struct pw_cart *cart, char *s) {
-  bool result;
+  bool result = false;
 
   char *saveptr;
   char *file = SDL_strtok_r(s, ":", &saveptr);
+  char *ext = SDL_strrchr(file, '.');
   char *name = SDL_strtok_r(NULL, "", &saveptr);
 
   SDL_IOStream *rom = SDL_IOFromFile(file, "r");
   if (!rom) {
-    result = false;
     goto cleanup;
   }
 
-  size_t n = SDL_ReadIO(rom, cart->rom, sizeof cart->rom);
-  if (n != sizeof cart->rom) {
-    if (n > 0) {
-      SDL_SetError("cart rom is not 32kB");
+  if (ext && SDL_strcmp(ext, ".png") == 0) {
+    Sint64 size = SDL_GetIOSize(rom);
+    if (size < 0) {
+      goto cleanup;
     }
-    result = false;
-    goto cleanup;
+    if (size > 1024 * 1024) {
+      SDL_SetError("cart .png is too large");
+      goto cleanup;
+    }
+    uint8_t data[size];
+    size_t n = SDL_ReadIO(rom, data, (size_t)size);
+    if (n != size) {
+      goto cleanup;
+    }
+    struct pw_png png;
+    if (!pw_png_decode(&png, data, n)) {
+      SDL_SetError("failed to decode cart .png");
+      goto cleanup;
+    }
+    pw_png_load_rom(&png, cart);
+  } else {
+    size_t n = SDL_ReadIO(rom, cart->rom, sizeof cart->rom);
+    if (n != sizeof cart->rom) {
+      if (n > 0) {
+        SDL_SetError("cart rom is less than 32kB");
+      }
+      goto cleanup;
+    }
+    n = SDL_ReadIO(rom, cart->name, 1);
+    if (SDL_GetIOStatus(rom) != SDL_IO_STATUS_EOF) {
+      if (n > 0) {
+        SDL_SetError("cart rom is more than 32kB");
+      }
+      goto cleanup;
+    }
   }
 
   SDL_memset(cart->name, 0, sizeof cart->name);

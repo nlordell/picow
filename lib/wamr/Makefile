@@ -11,7 +11,6 @@ SRC = core/iwasm/common/arch/invokeNative_general.c \
       core/iwasm/interpreter/wasm_interp_fast.c \
       core/iwasm/interpreter/wasm_loader.c \
       core/iwasm/interpreter/wasm_runtime.c \
-      core/iwasm/libraries/libc-emcc/libc_emcc_wrapper.c \
       core/shared/mem-alloc/ems/ems_alloc.c \
       core/shared/mem-alloc/ems/ems_gc.c \
       core/shared/mem-alloc/ems/ems_hmu.c \
@@ -42,11 +41,18 @@ CFLAGS = -DBH_FREE=wasm_runtime_free \
          -Icore/shared/platform/stub \
          -Icore/shared/utils
 
-.PHONY: all
-all: libwamr.a ;
+LIB = libwamr.a
+OBJ = $(patsubst %.c,%.o,$(SRC))
 
-libwamr.a: $(patsubst %.c,%.o,$(SRC))
+.PHONY: all
+all: $(LIB) ;
+
+$(LIB): $(OBJ)
 	ar rcs $@ $^
 
 %.o: %.c
 	$(CC) -c -o $@ $< $(CFLAGS)
+
+.PHONY: clean
+clean:
+	rm -f $(LIB) $(OBJ)

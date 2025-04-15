@@ -1,0 +1,52 @@
+SRC = core/iwasm/common/arch/invokeNative_general.c \
+      core/iwasm/common/wasm_application.c \
+      core/iwasm/common/wasm_blocking_op.c \
+      core/iwasm/common/wasm_c_api.c \
+      core/iwasm/common/wasm_exec_env.c \
+      core/iwasm/common/wasm_loader_common.c \
+      core/iwasm/common/wasm_memory.c \
+      core/iwasm/common/wasm_native.c \
+      core/iwasm/common/wasm_runtime_common.c \
+      core/iwasm/common/wasm_shared_memory.c \
+      core/iwasm/interpreter/wasm_interp_fast.c \
+      core/iwasm/interpreter/wasm_loader.c \
+      core/iwasm/interpreter/wasm_runtime.c \
+      core/iwasm/libraries/libc-emcc/libc_emcc_wrapper.c \
+      core/shared/mem-alloc/ems/ems_alloc.c \
+      core/shared/mem-alloc/ems/ems_gc.c \
+      core/shared/mem-alloc/ems/ems_hmu.c \
+      core/shared/mem-alloc/ems/ems_kfc.c \
+      core/shared/mem-alloc/mem_alloc.c \
+      core/shared/utils/bh_assert.c \
+      core/shared/utils/bh_bitmap.c \
+      core/shared/utils/bh_common.c \
+      core/shared/utils/bh_hashmap.c \
+      core/shared/utils/bh_leb128.c \
+      core/shared/utils/bh_list.c \
+      core/shared/utils/bh_log.c \
+      core/shared/utils/bh_queue.c \
+      core/shared/utils/bh_vector.c \
+      core/shared/utils/runtime_timer.c
+
+CFLAGS = -DBH_FREE=wasm_runtime_free \
+         -DBH_MALLOC=wasm_runtime_malloc \
+         -DWASM_ENABLE_BULK_MEMORY=1 \
+         -DWASM_ENABLE_FAST_INTERP=1 \
+         -DWASM_ENABLE_INTERP=1 \
+         -DWASM_ENABLE_LIBC_EMCC=1 \
+         -Icore/iwasm/common \
+         -Icore/iwasm/include \
+         -Icore/iwasm/interpreter \
+         -Icore/shared/mem-alloc \
+         -Icore/shared/platform/include \
+         -Icore/shared/platform/stub \
+         -Icore/shared/utils
+
+.PHONY: all
+all: libwamr.a ;
+
+libwamr.a: $(patsubst %.c,%.o,$(SRC))
+	ar rcs $@ $^
+
+%.o: %.c
+	$(CC) -c -o $@ $< $(CFLAGS)

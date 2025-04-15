@@ -32,7 +32,6 @@ CFLAGS = -DBH_FREE=wasm_runtime_free \
          -DWASM_ENABLE_BULK_MEMORY=1 \
          -DWASM_ENABLE_FAST_INTERP=1 \
          -DWASM_ENABLE_INTERP=1 \
-         -DWASM_ENABLE_LIBC_EMCC=1 \
          -Icore/iwasm/common \
          -Icore/iwasm/include \
          -Icore/iwasm/interpreter \
@@ -56,3 +55,13 @@ $(LIB): $(OBJ)
 .PHONY: clean
 clean:
 	rm -f $(LIB) $(OBJ)
+
+.PHONY: check
+check: test/test.exe test/fibonacci.wasm
+	(cd $(dir $<); ./$(notdir $<))
+
+test/test.exe: test/main.c $(LIB)
+	$(CC) -o $@ $< -Icore/iwasm/include -L. -lwamr
+
+test/fibonacci.wasm: test/fibonacci.c
+	clang -target wasm32 -nostdlib -Wl,--no-entry -Wl,--export=fibonacci -Wl,--allow-undefined -o $@ $<

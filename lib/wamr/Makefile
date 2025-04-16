@@ -16,6 +16,7 @@ SRC = core/iwasm/common/arch/invokeNative_general.c \
       core/shared/mem-alloc/ems/ems_hmu.c \
       core/shared/mem-alloc/ems/ems_kfc.c \
       core/shared/mem-alloc/mem_alloc.c \
+      core/shared/platform/stub/stubs.c \
       core/shared/utils/bh_assert.c \
       core/shared/utils/bh_bitmap.c \
       core/shared/utils/bh_common.c \

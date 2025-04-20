@@ -15,7 +15,6 @@ SRC = core/iwasm/common/wasm_application.c \
       core/shared/mem-alloc/ems/ems_hmu.c \
       core/shared/mem-alloc/ems/ems_kfc.c \
       core/shared/mem-alloc/mem_alloc.c \
-      core/shared/platform/stub/stubs.c \
       core/shared/utils/bh_assert.c \
       core/shared/utils/bh_bitmap.c \
       core/shared/utils/bh_common.c \
@@ -25,12 +24,11 @@ SRC = core/iwasm/common/wasm_application.c \
       core/shared/utils/bh_log.c \
       core/shared/utils/bh_queue.c \
       core/shared/utils/bh_vector.c \
-      core/shared/utils/runtime_timer.c
+      core/shared/utils/runtime_timer.c \
+      custom/platform.c
 
-CFLAGS = -DBH_DEBUG=1 \
-         -DBH_FREE=wasm_runtime_free \
+CFLAGS = -DBH_FREE=wasm_runtime_free \
          -DBH_MALLOC=wasm_runtime_malloc \
-         -DWASM_ENABLE_BULK_MEMORY=1 \
          -DWASM_ENABLE_FAST_INTERP=1 \
          -DWASM_ENABLE_INTERP=1 \
          -Icore/iwasm/common \
@@ -38,8 +36,8 @@ CFLAGS = -DBH_DEBUG=1 \
          -Icore/iwasm/interpreter \
          -Icore/shared/mem-alloc \
          -Icore/shared/platform/include \
-         -Icore/shared/platform/stub \
-         -Icore/shared/utils
+         -Icore/shared/utils \
+         -Icustom
 
 LIB = libwamr.a
 OBJ = $(patsubst %.c,%.o,$(SRC))
@@ -51,7 +49,7 @@ $(LIB): $(OBJ)
 	ar rcs $@ $^
 
 %.o: %.c
-	$(CC) -c -o $@ $< $(CFLAGS)
+	$(CC) -c -o $@ $< $(CFLAGS) -DBH_DEBUG
 
 .PHONY: clean
 clean:
@@ -62,7 +60,7 @@ check: test/test.exe test/fibonacci.wasm
 	(cd $(dir $<); ./$(notdir $<))
 
 test/test.exe: test/main.c $(LIB)
-	$(CC) -o $@ $< -Icore/iwasm/include -L. -lwamr
+	$(CC) -o $@ $< -I. -L. -lwamr
 
 test/fibonacci.wasm: test/fibonacci.c
 	clang -target wasm32 -nostdlib -Wl,--no-entry -Wl,--export=fibonacci -Wl,--allow-undefined -o $@ $<

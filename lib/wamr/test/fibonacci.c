@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 extern void lognumber(int32_t n);
+extern int maxint;
 
 extern int32_t fibonacci(int32_t i) {
   if (i < 0) {
@@ -16,7 +17,7 @@ extern int32_t fibonacci(int32_t i) {
     result += last;
     last = current;
 
-    if (result > INT32_MAX) {
+    if (result > maxint) {
       // overflow
       return -1;
     }

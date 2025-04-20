@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "wasm_export.h"
+#include "wamr.h"
 
 #define P_CHECK(x, name) \
   if (!(x)) { \
@@ -76,6 +76,11 @@ int main(int argc, char *argv[argc + 1]) {
     result = args[0];
   }
   printf("=> %d\n", result);
+
+  wasm_runtime_destroy_exec_env(exec);
+  wasm_runtime_deinstantiate(instance);
+  wasm_runtime_unload(module);
+  wasm_runtime_destroy();
 
   return EXIT_SUCCESS;
 }

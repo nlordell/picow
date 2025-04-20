@@ -1,5 +1,4 @@
-SRC = core/iwasm/common/arch/invokeNative_general.c \
-      core/iwasm/common/wasm_application.c \
+SRC = core/iwasm/common/wasm_application.c \
       core/iwasm/common/wasm_blocking_op.c \
       core/iwasm/common/wasm_c_api.c \
       core/iwasm/common/wasm_exec_env.c \
@@ -28,7 +27,8 @@ SRC = core/iwasm/common/arch/invokeNative_general.c \
       core/shared/utils/bh_vector.c \
       core/shared/utils/runtime_timer.c
 
-CFLAGS = -DBH_FREE=wasm_runtime_free \
+CFLAGS = -DBH_DEBUG=1 \
+         -DBH_FREE=wasm_runtime_free \
          -DBH_MALLOC=wasm_runtime_malloc \
          -DWASM_ENABLE_BULK_MEMORY=1 \
          -DWASM_ENABLE_FAST_INTERP=1 \

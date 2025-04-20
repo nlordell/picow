@@ -140,3 +140,7 @@ uint32_t os_getpagesize(void) {
   return 4096;
   // TODO: NOT_IMPLEMENTED();
 }
+
+void invokeNative(void (*native_code)(), uint32_t argv[], uint32_t argc) {
+  NOT_IMPLEMENTED();
+}

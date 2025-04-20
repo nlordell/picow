@@ -19,7 +19,8 @@
 #define LEN_OF(x) \
   ((sizeof (x)) / (sizeof (x)[0]))
 
-static void lognumber(wasm_exec_env_t exec, int32_t n) {
+static void lognumber(wasm_exec_env_t exec, uint64_t *args) {
+  native_raw_get_arg(int32_t, n, args);
   printf("-- %d\n", n);
 }
 
@@ -52,7 +53,7 @@ int main(int argc, char *argv[argc + 1]) {
   struct NativeSymbol env[] = {
     {"lognumber", lognumber, "(i)"},
   };
-  WAMR_CHECK(wasm_runtime_register_natives("env", env, LEN_OF(env)),
+  WAMR_CHECK(wasm_runtime_register_natives_raw("env", env, LEN_OF(env)),
              "failed to register natives");
 
   wasm_module_t module = wasm_runtime_load(wasm, wasmsz, err, sizeof err);

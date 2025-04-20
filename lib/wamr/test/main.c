@@ -16,6 +16,13 @@
     return EXIT_FAILURE; \
   }
 
+#define LEN_OF(x) \
+  ((sizeof (x)) / (sizeof (x)[0]))
+
+static void lognumber(wasm_exec_env_t exec, int32_t n) {
+  printf("-- %d\n", n);
+}
+
 int main(int argc, char *argv[argc + 1]) {
   uint8_t wasm[1024];
   size_t wasmsz;
@@ -27,28 +34,47 @@ int main(int argc, char *argv[argc + 1]) {
     P_CHECK(fclose(f) == 0, "fclose");
   }
 
+  bool ok;
   char err[1024];
   uint8_t heap[16 * 1024 * 1024];
 
-  struct RuntimeInitArgs init = {0};
-  {
-    init.mem_alloc_type = Alloc_With_Pool;
-    init.mem_alloc_option.pool.heap_buf = heap;
-    init.mem_alloc_option.pool.heap_size = sizeof heap;
-    init.native_module_name = "fibonacci.wasm";
-    init.native_symbols = NULL;
-    init.n_native_symbols = 0;
-    init.running_mode = Mode_Interp;
-  }
-
+  struct RuntimeInitArgs init = {
+    .mem_alloc_type = Alloc_With_Pool,
+    .mem_alloc_option.pool.heap_buf = heap,
+    .mem_alloc_option.pool.heap_size = sizeof heap,
+    .native_module_name = "fibonacci.wasm",
+    .native_symbols = NULL,
+    .n_native_symbols = 0,
+    .running_mode = Mode_Interp,
+  };
   wasm_runtime_full_init(&init);
 
-  wasm_module_t module = wasm_runtime_load(wasm, sizeof wasm, err, sizeof err);
+  struct NativeSymbol env[] = {
+    {"lognumber", lognumber, "(i)"},
+  };
+  WAMR_CHECK(wasm_runtime_register_natives("env", env, LEN_OF(env)),
+             "failed to register natives");
+
+  wasm_module_t module = wasm_runtime_load(wasm, wasmsz, err, sizeof err);
   WAMR_CHECK(module, err);
 
-  wasm_module_inst_t instance =
-    wasm_runtime_instantiate(module, 8092, 8092, err, sizeof err);
+  wasm_module_inst_t instance = wasm_runtime_instantiate(module, 8092, 0, err, sizeof err);
   WAMR_CHECK(instance, err);
+
+  wasm_function_inst_t function = wasm_runtime_lookup_function(instance, "fibonacci");
+  WAMR_CHECK(function, "could not find function");
+
+  wasm_exec_env_t exec = wasm_runtime_create_exec_env(instance, 1024);
+  WAMR_CHECK(exec, "failed to create execution environment");
+
+  int32_t result;
+  {
+    uint32_t args[] = {10};
+    WAMR_CHECK(wasm_runtime_call_wasm(exec, function, LEN_OF(args), args),
+               "failed to call 'fibonacci' function");
+    result = args[0];
+  }
+  printf("=> %d\n", result);
 
   return EXIT_SUCCESS;
 }

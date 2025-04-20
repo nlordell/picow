@@ -1,6 +1,9 @@
+#include "bh_assert.h"
 #include "platform_api_extension.h"
 #include "platform_api_vmcore.h"
 #include "platform_internal.h"
+
+#include <execinfo.h>
 
 int bh_platform_init(void) {
   return 0;
@@ -10,96 +13,130 @@ void bh_platform_destroy(void) {
   return;
 }
 
-#define NOT_IMPLEMENTED(n) \
+#define NOT_IMPLEMENTED() \
   do { \
-    fprintf(stderr, "'%s' is not implemented\n", n); \
+    fprintf(stderr, "'%s' is not implemented\n", __FUNCTION__); \
+    void *callstack[128]; \
+    int frames = backtrace(callstack, 128); \
+    char **strs = backtrace_symbols(callstack, frames); \
+    for (int i = 0; i < frames; ++i) { \
+      fprintf(stderr, "  %s\n", strs[i]); \
+    } \
+    free(strs); \
     abort(); \
   } while (0)
 
 void *os_malloc(unsigned int size) {
-  NOT_IMPLEMENTED("os_malloc");
+  NOT_IMPLEMENTED();
 }
 
 void *os_realloc(void *ptr, unsigned int size) {
-  NOT_IMPLEMENTED("os_realloc");
+  NOT_IMPLEMENTED();
 }
 
 void os_free(void *ptr) {
-  NOT_IMPLEMENTED("os_free");
+  NOT_IMPLEMENTED();
 }
 
 int os_printf(const char *format, ...) {
-  NOT_IMPLEMENTED("os_printf");
+  int ret;
+  va_list ap;
+
+  va_start(ap, format);
+  ret = os_vprintf(format, ap);
+  va_end(ap);
+
+  return ret;
 }
 
 int os_vprintf(const char *format, va_list ap) {
-  NOT_IMPLEMENTED("os_vprintf");
+  return vprintf(format, ap);
 }
 
 uint64_t os_time_get_boot_us(void) {
-  NOT_IMPLEMENTED("os_time_get_boot_us");
+  return 0;
+  // TODO: NOT_IMPLEMENTED();
 }
 
 korp_tid os_self_thread(void) {
-  NOT_IMPLEMENTED("os_self_thread");
+  return 0;
+  // TODO: NOT_IMPLEMENTED();
 }
 
 uint8_t *os_thread_get_stack_boundary(void) {
-  NOT_IMPLEMENTED("os_thread_get_stack_boundary");
+  return NULL;
+  // TODO: NOT_IMPLEMENTED();
 }
 
 int os_mutex_init(korp_mutex *mutex) {
   return 0;
-  // TODO: NOT_IMPLEMENTED("os_mutex_init");
+  // TODO: NOT_IMPLEMENTED();
 }
 
 int os_mutex_destroy(korp_mutex *mutex) {
   return 0;
-  // TODO: NOT_IMPLEMENTED("os_mutex_destroy");
+  // TODO: NOT_IMPLEMENTED();
 }
 
 int os_mutex_lock(korp_mutex *mutex) {
   return 0;
-  // TODO: NOT_IMPLEMENTED("os_mutex_lock");
+  // TODO: NOT_IMPLEMENTED();
 }
 
 int os_mutex_unlock(korp_mutex *mutex) {
   return 0;
-  // TODO: NOT_IMPLEMENTED("os_mutex_unlock");
+  // TODO: NOT_IMPLEMENTED();
 }
 
 void *os_mmap(void *hint, size_t size, int prot, int flags, os_file_handle file) {
-  NOT_IMPLEMENTED("os_mmap");
+  if (prot != 0 || flags != 0 || file != os_get_invalid_handle()) {
+    NOT_IMPLEMENTED();
+  }
+
+  if ((uint64_t)size > UINT32_MAX) {
+    return NULL;
+  }
+
+  void *buf = wasm_runtime_malloc((unsigned int)size);
+  if (buf) {
+    memset(buf, 0, size);
+  }
+  return buf;
 }
 
 void os_munmap(void *addr, size_t size) {
-  NOT_IMPLEMENTED("os_munmap");
+  NOT_IMPLEMENTED();
 }
 
 int os_mprotect(void *addr, size_t size, int prot) {
-  NOT_IMPLEMENTED("os_mprotect");
+  if (prot != (MMAP_PROT_READ | MMAP_PROT_WRITE)) {
+    NOT_IMPLEMENTED();
+  }
+  return 0;
 }
 
 void *os_mremap(void *old_addr, size_t old_size, size_t new_size) {
-  NOT_IMPLEMENTED("os_mremap");
+  NOT_IMPLEMENTED();
 }
 
 int os_cond_init(korp_cond *cond) {
-  NOT_IMPLEMENTED("os_cond_init");
+  NOT_IMPLEMENTED();
 }
 
 int os_cond_destroy(korp_cond *cond) {
-  NOT_IMPLEMENTED("os_cond_destroy");
+  NOT_IMPLEMENTED();
 }
 
 int os_dumps_proc_mem_info(char *out, unsigned int size) {
-  NOT_IMPLEMENTED("os_dumps_proc_mem_info");
+  NOT_IMPLEMENTED();
 }
 
 os_file_handle os_get_invalid_handle(void) {
-  NOT_IMPLEMENTED("os_get_invalid_handle");
+  return -1;
+  // TODO: NOT_IMPLEMENTED();
 }
 
 uint32_t os_getpagesize(void) {
-  NOT_IMPLEMENTED("os_getpagesize");
+  return 4096;
+  // TODO: NOT_IMPLEMENTED();
 }

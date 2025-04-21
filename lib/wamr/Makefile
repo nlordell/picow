@@ -25,7 +25,8 @@ SRC = core/iwasm/common/wasm_application.c \
       core/shared/utils/bh_queue.c \
       core/shared/utils/bh_vector.c \
       core/shared/utils/runtime_timer.c \
-      custom/platform.c
+      custom/platform.c \
+      custom/runtime.c
 
 CFLAGS = -DBH_FREE=wasm_runtime_free \
          -DBH_MALLOC=wasm_runtime_malloc \
@@ -41,6 +42,8 @@ CFLAGS = -DBH_FREE=wasm_runtime_free \
 
 LIB = libwamr.a
 OBJ = $(patsubst %.c,%.o,$(SRC))
+
+CLANG = clang
 
 .PHONY: all
 all: $(LIB) ;
@@ -63,4 +66,4 @@ test/test.exe: test/main.c $(LIB)
 	$(CC) -o $@ $< -I. -L. -lwamr
 
 test/fibonacci.wasm: test/fibonacci.c
-	clang -target wasm32 -nostdlib -Wl,--no-entry -Wl,--export=fibonacci -Wl,--allow-undefined -o $@ $<
+	$(CLANG) -target wasm32 -nostdlib -Wl,--no-entry -o $@ $<

@@ -66,4 +66,4 @@ test/test.exe: test/main.c $(LIB)
 	$(CC) -o $@ $< -I. -L. -lwamr
 
 test/fibonacci.wasm: test/fibonacci.c
-	$(CLANG) -target wasm32 -nostdlib -Wl,--no-entry -o $@ $<
+	$(CLANG) -target wasm32 -nostdlib -Wl,--no-entry -Wl,--import-memory -Wl,--import-table -o $@ $<

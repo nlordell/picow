@@ -1,7 +1,7 @@
-PICO8 = pico8
+PICO8 ?= pico8
 
-CLANG_FORMAT = clang-format
-CLANG_TIDY = clang-tidy
+CLANG_FORMAT ?= clang-format
+CLANG_TIDY   ?= clang-tidy
 
 .PHONY: platform/sdl
 platform/sdl: platform/sdl/picow system ;

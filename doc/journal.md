@@ -1,3 +1,11 @@
+# 24.04.2025
+
+It looks like PICO-8 _does_ support labels with the extended colors (as a fun fact, it uses the characters `g` to `v` to encode the colors from the secret palette. This means that, unfortunately, we cannot use a pure PICO-8 boot cart, as we cannot guarantee we will be able to display all the colors necessary for a splash image.
+
+# 21.04.2025
+
+Implementing a cart loader in PICO-8 would be ideal - we can use the existing runtime to control everything from drawing to reading the file system. The current idea is to have special `$/` paths for loading system data (such as file lists and PNG labels for carts). There are some open questions about how this would work with the secret palette, so some additional investigation is needed.
+
 # 20.04.2025
 
 After some painful debugging, I figured out that `invokeNative` implementation in WAMR relied on platform and ABI specific semantics, and that `invokeNative_general.c` implementation was not portable. Instead, there is a `_raw` variant for native functions where the arguments and returns need to be manually setup and extracted, but this is portable and doesn't rely on platform specifics - so I will use this instead. Note that I stubbed out the `invokeNative` implementation so that you get runtime errors if you try and use it.

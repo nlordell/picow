@@ -1,4 +1,4 @@
 export/
-platform/sdl/picow
 system/
+target/
 tools/*.exe

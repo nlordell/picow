@@ -9,6 +9,11 @@
 struct appstate {
   size_t ncarts;
   struct pw_cart *carts;
+
+  SDL_Window *window;
+  SDL_Renderer *renderer;
+  SDL_Texture *fb;
+  SDL_FRect target;
 };
 
 static void usage(char const *name) {
@@ -18,11 +23,16 @@ static void usage(char const *name) {
   printf("                    and 'pico8.data.pod'). Defaults to 'system'.\n");
   printf("  -v[v[v]]          Increasingly verbose logging.\n");
   printf("  cart.rom[:name]   Cart rom to load, optionally with a cart name. Name will\n");
-  printf("                    default to the file's basename with no extension. Can be\n");
-  printf("                    specified multiple times for multi-carts, where the first\n");
-  printf("                    cart is what is initially loaded.\n");
+  printf("                    default to the file's basename minus the '.rom' extension.\n");
+  printf("                    Can be specified multiple times for multi-carts, where the\n");
+  printf("                    first cart is what is initially loaded.\n");
   // clang-format on
 }
+
+#define FAIL(msg)                                                              \
+  (SDL_LogCritical(0, msg ". %s", SDL_GetError()), SDL_APP_FAILURE)
+#define FAILF(msg, ...)                                                        \
+  (SDL_LogCritical(0, msg ". %s", __VA_ARGS__, SDL_GetError()), SDL_APP_FAILURE)
 
 static bool load_cart(struct pw_cart *cart, char *s) {
   bool result = false;
@@ -46,7 +56,7 @@ static bool load_cart(struct pw_cart *cart, char *s) {
       SDL_SetError("cart .png is too large");
       goto cleanup;
     }
-    uint8_t data[size];
+    uint8_t data[1024 * 1024];
     size_t n = SDL_ReadIO(rom, data, (size_t)size);
     if (n != size) {
       goto cleanup;
@@ -135,29 +145,92 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[argc + 1]) {
   for (int i = 0; i < state->ncarts; i++) {
     char *s = argv[optind + i];
     if (!load_cart(&state->carts[i], s)) {
-      fprintf(stderr, "ERROR: could not load cart '%s'. %s.\n", s,
-              SDL_GetError());
-      return SDL_APP_FAILURE;
+      return FAILF("could not load cart '%s'", s);
     }
     SDL_LogDebug(0, "loaded cart '%s' as '%s'", s, state->carts->name);
   }
 
-  return SDL_APP_SUCCESS;
+  if (!SDL_CreateWindowAndRenderer("PICO-w", 512, 512,
+                                   SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                       SDL_WINDOW_RESIZABLE,
+                                   &state->window, &state->renderer)) {
+    return FAIL("failed to create window");
+  }
+
+  state->fb = SDL_CreateTexture(state->renderer, SDL_PIXELFORMAT_RGBA32,
+                                SDL_TEXTUREACCESS_STREAMING, 128, 128);
+  if (state->fb == NULL || !SDL_SetWindowMinimumSize(state->window, 128, 128)) {
+    return FAIL("failed to create framebuffer");
+  }
+
+  return SDL_APP_CONTINUE;
 }
 
 SDL_AppResult SDL_AppIterate(void *appstate) {
-  SDL_LogCritical(0, "not implemented");
-  return SDL_APP_FAILURE;
+  struct appstate *state = appstate;
+
+  void *pixels;
+  int pitch;
+  if (!SDL_LockTexture(state->fb, NULL, &pixels, &pitch)) {
+    return FAIL("failed to lock framebuffer");
+  }
+  uint8_t ch = (uint8_t)((SDL_GetTicks() / 10) % 0xff);
+  union pw_pixel px = {.ch = {ch, ch, ch, 0xff}};
+  for (int x = 0; x < 128; x++) {
+    for (int y = 0; y < 128; y++) {
+      ((uint32_t *)pixels)[x + y * 128] = px.raw;
+    }
+  }
+  SDL_UnlockTexture(state->fb);
+
+  SDL_RenderClear(state->renderer);
+  SDL_RenderTexture(state->renderer, state->fb, NULL, &state->target);
+  SDL_RenderPresent(state->renderer);
+
+  return SDL_APP_CONTINUE;
+}
+
+static SDL_AppResult update_target_rect(struct appstate *state, int w, int h) {
+  float ww = (float)w, wh = (float)h;
+  float fbw, fbh;
+  if (!SDL_GetTextureSize(state->fb, &fbw, &fbh)) {
+    return FAIL("failed to lock framebuffer");
+  }
+
+  float scale = SDL_floor(SDL_min(ww / fbw, wh / fbh));
+  state->target.w = scale * fbw;
+  state->target.h = scale * fbh;
+
+  state->target.x = SDL_floor((ww - state->target.w) / 2.0);
+  state->target.y = SDL_floor((wh - state->target.h) / 2.0);
+
+  return SDL_APP_CONTINUE;
 }
 
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
-  SDL_LogCritical(0, "not implemented");
-  return SDL_APP_FAILURE;
+  struct appstate *state = appstate;
+
+  switch (event->type) {
+  case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    return update_target_rect(state, event->window.data1, event->window.data2);
+  case SDL_EVENT_QUIT:
+    return SDL_APP_SUCCESS;
+  case SDL_EVENT_KEY_DOWN:
+    switch (event->key.key) {
+    case SDLK_ESCAPE:
+    case SDLK_Q:
+      return SDL_APP_SUCCESS;
+    }
+  }
+  return SDL_APP_CONTINUE;
 }
 
 void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   struct appstate *state = appstate;
 
+  SDL_DestroyTexture(state->fb);
+  SDL_DestroyRenderer(state->renderer);
+  SDL_DestroyWindow(state->window);
   SDL_free(state->carts);
   SDL_free(state);
 

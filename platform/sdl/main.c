@@ -270,6 +270,9 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
 void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   struct appstate *state = appstate;
 
+  for (size_t i = 0; i < SDL_arraysize(state->gamepads); i++) {
+    SDL_CloseGamepad(state->gamepads[i]);
+  }
   SDL_DestroyTexture(state->fb);
   SDL_DestroyRenderer(state->renderer);
   SDL_DestroyWindow(state->window);

@@ -14,11 +14,13 @@ struct appstate {
   SDL_Renderer *renderer;
   SDL_Texture *fb;
   SDL_FRect target;
+
+  SDL_Gamepad *gamepads[8];
 };
 
 static void usage(char const *name) {
   // clang-format off
-  printf("Usage: %s [-s <sysroot>] [-v[v[v]]] <cart.rom>[:<name>]...\n", name);
+  printf("Usage: %s [-s <sysroot>] [-P] [-v[v[v]]] <cart.rom>[:<name>]...\n", name);
   printf("  -s <sysroot>      The root directory with PICO-8 system files ('pico8.wasm'\n");
   printf("                    and 'pico8.data.pod'). Defaults to 'system'.\n");
   printf("  -v[v[v]]          Increasingly verbose logging.\n");
@@ -207,6 +209,42 @@ static SDL_AppResult update_target_rect(struct appstate *state, int w, int h) {
   return SDL_APP_CONTINUE;
 }
 
+static SDL_AppResult add_gamepad(struct appstate *state,
+                                 SDL_GamepadDeviceEvent *event) {
+  size_t ngamepads = SDL_arraysize(state->gamepads);
+  size_t i;
+  for (i = 0; i < ngamepads; i++) {
+    if (state->gamepads[i] == NULL) {
+      break;
+    }
+  }
+
+  if (i >= ngamepads) {
+    return SDL_APP_CONTINUE;
+  }
+
+  SDL_Gamepad *gamepad = SDL_OpenGamepad(event->which);
+  if (gamepad == NULL) {
+    return FAIL("failed to open gamepad");
+  }
+
+  state->gamepads[i] = gamepad;
+  return SDL_APP_CONTINUE;
+}
+
+static SDL_AppResult remove_gamepad(struct appstate *state,
+                                    SDL_GamepadDeviceEvent *event) {
+  size_t ngamepads = SDL_arraysize(state->gamepads);
+  for (size_t i = 0; i < ngamepads; i++) {
+    if (SDL_GetGamepadID(state->gamepads[i]) == event->which) {
+      SDL_CloseGamepad(state->gamepads[i]);
+      state->gamepads[i] = NULL;
+      break;
+    }
+  }
+  return SDL_APP_CONTINUE;
+}
+
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
   struct appstate *state = appstate;
 
@@ -215,6 +253,10 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
     return update_target_rect(state, event->window.data1, event->window.data2);
   case SDL_EVENT_QUIT:
     return SDL_APP_SUCCESS;
+  case SDL_EVENT_GAMEPAD_ADDED:
+    return add_gamepad(state, &event->gdevice);
+  case SDL_EVENT_GAMEPAD_REMOVED:
+    return remove_gamepad(state, &event->gdevice);
   case SDL_EVENT_KEY_DOWN:
     switch (event->key.key) {
     case SDLK_ESCAPE:

@@ -27,4 +27,18 @@ struct pw_png {
 bool pw_png_decode(struct pw_png *png, uint8_t const *data, size_t datasize);
 void pw_png_load_rom(struct pw_png *png, struct pw_cart *cart);
 
+union pw_buttons {
+  uint8_t raw;
+  struct {
+    bool left : 1;
+    bool right : 1;
+    bool up : 1;
+    bool down : 1;
+    bool o : 1;
+    bool x : 1;
+    bool menu : 1;
+    bool reserved : 1;
+  } b;
+};
+
 #endif

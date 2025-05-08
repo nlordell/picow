@@ -24,9 +24,6 @@ struct pw_png {
   union pw_pixel image[205][160];
 };
 
-bool pw_png_decode(struct pw_png *png, uint8_t const *data, size_t datasize);
-void pw_png_load_rom(struct pw_png *png, struct pw_cart *cart);
-
 union pw_buttons {
   uint8_t raw;
   struct {
@@ -40,5 +37,8 @@ union pw_buttons {
     bool reserved : 1;
   } b;
 };
+
+bool pw_png_decode(struct pw_png *png, uint8_t const *data, size_t datasize);
+void pw_png_load_rom(struct pw_png *png, struct pw_cart *cart);
 
 #endif

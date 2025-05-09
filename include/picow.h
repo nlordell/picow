@@ -5,14 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-struct pw_cart {
-  char name[32];
-  uint8_t rom[32 * 1024];
-};
-
 union pw_pixel {
   uint32_t raw;
-  struct {
+  struct pw_pixel_channels {
     uint8_t r;
     uint8_t g;
     uint8_t b;
@@ -24,9 +19,18 @@ struct pw_png {
   union pw_pixel image[205][160];
 };
 
-union pw_buttons {
+bool pw_png_decode(struct pw_png *png, uint8_t const *data, size_t datasize);
+
+struct pw_cart {
+  char name[32];
+  uint8_t rom[32 * 1024];
+};
+
+void pw_load_png_cart(struct pw_cart *cart, struct pw_png *png);
+
+union pw_gamepad {
   uint8_t raw;
-  struct {
+  struct pw_gamepad_buttons {
     bool left : 1;
     bool right : 1;
     bool up : 1;
@@ -38,7 +42,11 @@ union pw_buttons {
   } b;
 };
 
-bool pw_png_decode(struct pw_png *png, uint8_t const *data, size_t datasize);
-void pw_png_load_rom(struct pw_png *png, struct pw_cart *cart);
+struct pw_state {
+  size_t ncarts;
+  struct pw_cart *carts;
+
+  union pw_gamepad gamepads[8];
+};
 
 #endif

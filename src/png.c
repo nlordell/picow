@@ -31,13 +31,3 @@ bool pw_png_decode(struct pw_png *png, uint8_t const *data, size_t datasize) {
 
   return true;
 }
-
-void pw_png_load_rom(struct pw_png *png, struct pw_cart *cart) {
-  for (size_t i = 0; i < sizeof cart->rom; i++) {
-    size_t x = i % 160;
-    size_t y = i / 160;
-    union pw_pixel p = png->image[y][x];
-    cart->rom[i] = ((p.ch.a & 0b11) << 6) | ((p.ch.r & 0b11) << 4) |
-                   ((p.ch.g & 0b11) << 2) | ((p.ch.b & 0b11));
-  }
-}

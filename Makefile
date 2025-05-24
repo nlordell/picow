@@ -12,34 +12,38 @@ platform/sdl/picow: platform/sdl/main.c src/picow.c src/png.c include/picow.h
 .PHONY: system
 system: system/pico8.data.pod system/pico8.wasm system/boot.p8.rom ;
 
-system/pico8.data.pod: export/pico8.js tools/extract-data-pod.exe system/.dir
+system/pico8.data.pod: carts/pico8.js tools/extract-data-pod.exe
+	@mkdir -p system
 	tools/extract-data-pod.exe $< $@
 
-system/pico8.wasm: export/pico8.wasm system/.dir
+system/pico8.wasm: carts/pico8.wasm
+	@mkdir -p system
 	cp $< $@
 
-system/boot.p8.rom: carts/boot.p8 system/.dir
-	$(PICO8) $< -export $@
+system/boot.p8.rom: carts/boot.p8.rom
+	@mkdir -p system
+	cp $< $@
 
-export/%.html export/%.js export/%.wasm: export/%.w ;
-export/%.w: carts/%.p8 export/.dir
+carts/%.html carts/%.js carts/%.wasm: carts/%.w ;
+carts/%.w: carts/%.p8
 	$(PICO8) $< -export "-w $(@:.w=.html)"
 
-export/%.p8.png: carts/%.p8 export/.dir
+carts/%.p8.png: carts/%.p8
 	$(PICO8) $< -export $@
 
-export/%.p8.rom: carts/%.p8 export/.dir
+carts/%.p8.rom: carts/%.p8
 	$(PICO8) $< -export $@
 
 tools/%.exe: tools/%.c
 	$(CC) -o $@ $<
 
-.INTERMEDIATE: export/.dir system/.dir
-%/.dir:
-	@mkdir -p $(dir $@)
-	@touch $@
-
 .PHONY: check
 check:
 	@$(CLANG_FORMAT) -i include/*.h src/*.c platform/*/*.c tools/*.c
 	@$(CLANG_TIDY) src/*.c --checks=all --header-filter=include/ -- -Iinclude/ -Ilib/
+
+.PHONY: clean
+clean:
+	rm -r carts/*.html carts/*.js carts/*.wasm carts/*.p8.png carts/*.p8.rom
+	rm -f tools/*.exe
+	rm -rf system/

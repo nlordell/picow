@@ -8,14 +8,11 @@
 
 static void usage(char const *name) {
   // clang-format off
-  printf("Usage: %s [-s <sysroot>] [-P] [-v[v[v]]] <cart.rom>[:<name>]...\n", name);
-  printf("  -s <sysroot>      The root directory with PICO-8 system files ('pico8.wasm'\n");
-  printf("                    and 'pico8.data.pod'). Defaults to 'system'.\n");
-  printf("  -v[v[v]]          Increasingly verbose logging.\n");
-  printf("  cart.rom[:name]   Cart rom to load, optionally with a cart name. Name will\n");
-  printf("                    default to the file's basename minus the '.rom' extension.\n");
-  printf("                    Can be specified multiple times for multi-carts, where the\n");
-  printf("                    first cart is what is initially loaded.\n");
+  printf("Usage: %s [-s <sysroot>] [-c <carts>] [-v[v[v]]]\n", name);
+  printf("  -s <sysroot>  The root directory with PICO-8 system files ('pico8.wasm',\n");
+  printf("                'pico8.data.pod', and 'boot.p8.rom'). Defaults to 'system'.\n");
+  printf("  -c <carts>    Carts directory. Defaults to 'carts'.\n");
+  printf("  -v[v[v]]      Increasingly verbose logging.\n");
   // clang-format on
 }
 
@@ -243,6 +240,11 @@ static SDL_AppResult handle_button(struct appstate *state,
 
 static SDL_AppResult handle_keyboard(struct appstate *state,
                                      SDL_KeyboardEvent *event) {
+  switch (event->key) {
+  case SDLK_ESCAPE:
+  case SDLK_Q:
+    return SDL_APP_SUCCESS;
+  }
   return SDL_APP_CONTINUE;
 }
 
@@ -266,16 +268,20 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   }
 
   char *sysroot = "system";
+  char *carts = "carts";
   SDL_LogPriority logp = SDL_GetLogPriority(0);
 
   int c;
-  while ((c = getopt(argc, argv, "hs:v")) != -1) {
+  while ((c = getopt(argc, argv, "hs:c:v")) != -1) {
     switch (c) {
     case 'h':
       usage(argv[0]);
       return SDL_APP_SUCCESS;
     case 's':
       sysroot = optarg;
+      break;
+    case 'c':
+      carts = optarg;
       break;
     case 'v':
       logp--;
@@ -290,20 +296,6 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     }
   }
   SDL_SetLogPriority(0, logp);
-
-  state->picow.ncarts = argc - optind;
-  if (state->picow.ncarts == 0) {
-    fprintf(stderr, "ERROR: must specify at least one cart.\n");
-    return SDL_APP_FAILURE;
-  }
-
-  state->picow.carts = SDL_malloc(sizeof(struct pw_cart[state->picow.ncarts]));
-  for (int i = 0; i < state->picow.ncarts; i++) {
-    char *s = argv[optind + i];
-    if (!load_cart(&state->picow.carts[i], s)) {
-      return FAILF("could not load cart '%s'", s);
-    }
-  }
 
   if (!SDL_CreateWindowAndRenderer("PICO-w", 512, 512,
                                    SDL_WINDOW_HIGH_PIXEL_DENSITY |
@@ -360,13 +352,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
     return handle_button(state, &event->gbutton);
   case SDL_EVENT_KEY_DOWN:
   case SDL_EVENT_KEY_UP:
-    switch (event->key.key) {
-    case SDLK_ESCAPE:
-    case SDLK_Q:
-      return SDL_APP_SUCCESS;
-    default:
-      return handle_keyboard(state, &event->key);
-    }
+    return handle_keyboard(state, &event->key);
   }
   return SDL_APP_CONTINUE;
 }
@@ -380,7 +366,6 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   SDL_DestroyTexture(state->framebuffer);
   SDL_DestroyRenderer(state->renderer);
   SDL_DestroyWindow(state->window);
-  SDL_free(state->picow.carts);
   SDL_free(state);
 
   SDL_Log(0, "bye");

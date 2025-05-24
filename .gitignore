@@ -1,4 +1,8 @@
-export/
+carts/*.html
+carts/*.js
+carts/*.wasm
+carts/*.p8.png
+carts/*.p8.rom
 system/
 target/
 tools/*.exe

@@ -3,6 +3,7 @@ carts/*.js
 carts/*.wasm
 carts/*.p8.png
 carts/*.p8.rom
+src/sysroot.c
 system/
 target/
 tools/*.exe

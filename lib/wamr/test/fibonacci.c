@@ -10,12 +10,12 @@ __asm__(".global maxint\n"
         ".import_module maxint, env\n"
         ".import_name maxint, maxint\n"
         ".globaltype maxint, i32, immutable\n");
-static inline int getmaxint() {
-  int val;
+static inline int32_t getmaxint() {
+  int32_t val;
   __asm__("global.get maxint\n"
-          "local.set %0"
+          "local.set %w0"
           : "=r"(val));
-  return val;
+  return val > 0 ? val : INT32_MAX;
 }
 
 WASM_IMPORT("env", "lognumber")

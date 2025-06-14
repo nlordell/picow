@@ -9,8 +9,8 @@ platform/sdl: platform/sdl/picow system ;
 platform/sdl/picow: platform/sdl/main.c src/picow.c src/png.c include/picow.h
 	$(CC) -o $@ $< src/picow.c src/png.c -Iinclude/ -Ilib/ $$(pkg-config SDL3 --cflags --libs)
 
-.PHONY: system
-system: system/pico8.data.pod system/pico8.wasm system/boot.p8.rom ;
+src/sysroot.c: tools/generate-sysroot.exe system/pico8.data.pod system/pico8.wasm system/boot.p8.rom
+	$< system > $@
 
 system/pico8.data.pod: carts/pico8.js tools/extract-data-pod.exe
 	@mkdir -p system

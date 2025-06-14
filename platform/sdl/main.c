@@ -9,8 +9,7 @@
 static void usage(char const *name) {
   // clang-format off
   printf("Usage: %s [-s <sysroot>] [-c <carts>] [-v[v[v]]]\n", name);
-  printf("  -s <sysroot>  The root directory with PICO-8 system files ('pico8.wasm',\n");
-  printf("                'pico8.data.pod', and 'boot.p8.rom'). Defaults to 'system'.\n");
+  printf("  -b <boot>     An alternate boot cart to use.\n");
   printf("  -c <carts>    Carts directory. Defaults to 'carts'.\n");
   printf("  -v[v[v]]      Increasingly verbose logging.\n");
   // clang-format on
@@ -267,18 +266,18 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return FAIL("failed to initialize SDL");
   }
 
-  char *sysroot = "system";
+  char *boot = NULL;
   char *carts = "carts";
   SDL_LogPriority logp = SDL_GetLogPriority(0);
 
   int c;
-  while ((c = getopt(argc, argv, "hs:c:v")) != -1) {
+  while ((c = getopt(argc, argv, "hb:c:v")) != -1) {
     switch (c) {
     case 'h':
       usage(argv[0]);
       return SDL_APP_SUCCESS;
-    case 's':
-      sysroot = optarg;
+    case 'b':
+      boot = optarg;
       break;
     case 'c':
       carts = optarg;

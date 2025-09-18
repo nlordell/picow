@@ -3,7 +3,9 @@ carts/*.js
 carts/*.wasm
 carts/*.p8.png
 carts/*.p8.rom
+platform/sdl/picow
 src/sysroot.c
 system/
 target/
 tools/*.exe
+**/*.o

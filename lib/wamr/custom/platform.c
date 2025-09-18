@@ -93,6 +93,10 @@ void *os_mremap(void *old_addr, size_t old_size, size_t new_size) {
 
 int os_cond_init(korp_cond *cond) { NOT_IMPLEMENTED(); }
 int os_cond_destroy(korp_cond *cond) { NOT_IMPLEMENTED(); }
+int os_cond_reltimedwait(korp_cond *cond, korp_mutex *mutex, uint64 useconds) {
+  NOT_IMPLEMENTED();
+}
+int os_cond_signal(korp_cond *cond) { NOT_IMPLEMENTED(); }
 int os_dumps_proc_mem_info(char *out, unsigned int size) { NOT_IMPLEMENTED(); }
 os_file_handle os_get_invalid_handle(void) { return -1; }
 uint32_t os_getpagesize(void) { return 4096; }

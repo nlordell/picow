@@ -12,3 +12,7 @@ void pw_load_png_cart(struct pw_cart *cart, struct pw_png *png) {
                    ((p.ch.g & 0b11) << 2) | ((p.ch.b & 0b11));
   }
 }
+
+bool pw_init(struct pw_state *state) {
+  return true;
+}

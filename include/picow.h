@@ -42,10 +42,26 @@ union pw_gamepad {
   } b;
 };
 
+typedef bool (*pw_list_carts_fn)(char **carts, int *len);
+typedef bool (*pw_load_cart_fn)(struct pw_cart *cart, char *name);
+
+struct pw_fs {
+    pw_list_carts_fn list;
+    pw_load_cart_fn load;
+};
+
 struct pw_state {
   struct pw_cart boot;
-
   union pw_gamepad gamepads[8];
+
+
+  uint8_t wasm_heap[32 * 1024 * 1024];
 };
+
+struct pw_console {
+    struct pw_state
+};
+
+bool pw_init(struct pw_state *state);
 
 #endif

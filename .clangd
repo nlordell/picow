@@ -1,0 +1,18 @@
+CompileFlags:
+  Add:
+  - -xc
+  - -I/opt/local/include
+  - -I/Users/nlordell/Developer/nlordell/picow/include
+  - -I/Users/nlordell/Developer/nlordell/picow/lib
+  - -Wall
+  - -DBH_FREE=wasm_runtime_free
+  - -DBH_MALLOC=wasm_runtime_malloc
+  - -DWASM_ENABLE_FAST_INTERP=1
+  - -DWASM_ENABLE_INTERP=1
+  - -I/Users/nlordell/Developer/nlordell/picow/lib/wamr/core/iwasm/common
+  - -I/Users/nlordell/Developer/nlordell/picow/lib/wamr/core/iwasm/include
+  - -I/Users/nlordell/Developer/nlordell/picow/lib/wamr/core/iwasm/interpreter
+  - -I/Users/nlordell/Developer/nlordell/picow/lib/wamr/core/shared/mem-alloc
+  - -I/Users/nlordell/Developer/nlordell/picow/lib/wamr/core/shared/platform/include
+  - -I/Users/nlordell/Developer/nlordell/picow/lib/wamr/core/shared/utils
+  - -I/Users/nlordell/Developer/nlordell/picow/lib/wamr/custom

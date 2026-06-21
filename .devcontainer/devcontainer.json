@@ -1,6 +1,0 @@
-{
-  "name": "PICO-w",
-  "build": {
-    "dockerfile": "Dockerfile"
-  }
-}

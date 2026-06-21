@@ -1,3 +1,11 @@
+# 21.06.2026
+
+Rebooting development of this project. Some things I've decided to change:
+
+- Do not use a PICO-8 boot cart, but just implement a simple game selector in SDL itself.
+- Go "SDL-only", don't separate PICO-8 into a separate library; this is adding of lot of cognitive overhead and one of the reasons I shied away from working on the project in the past (I am not a C development, and had a hard time making good architectural decisions). I'm just going to stick it all in a `main.c` and :pray:.
+- Update to more recent dependencies (in particular the WAMR version we use is particularly outdated).
+
 # 24.04.2025
 
 It looks like PICO-8 _does_ support labels with the extended colors (as a fun fact, it uses the characters `g` to `v` to encode the colors from the secret palette. This means that, unfortunately, we cannot use a pure PICO-8 boot cart, as we cannot guarantee we will be able to display all the colors necessary for a splash image.

@@ -9,7 +9,6 @@
 static void usage(char const *name) {
   // clang-format off
   printf("Usage: %s [-s <sysroot>] [-c <carts>] [-v[v[v]]]\n", name);
-  printf("  -b <boot>     An alternate boot cart to use.\n");
   printf("  -c <carts>    Carts directory. Defaults to 'carts'.\n");
   printf("  -v[v[v]]      Increasingly verbose logging.\n");
   // clang-format on
@@ -266,7 +265,6 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return FAIL("failed to initialize SDL");
   }
 
-  char *boot = NULL;
   char *carts = "carts";
   SDL_LogPriority logp = SDL_GetLogPriority(0);
 
@@ -276,9 +274,6 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     case 'h':
       usage(argv[0]);
       return SDL_APP_SUCCESS;
-    case 'b':
-      boot = optarg;
-      break;
     case 'c':
       carts = optarg;
       break;

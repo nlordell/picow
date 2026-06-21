@@ -1,6 +1,6 @@
 PICO8 ?= pico8
 
-src/sysroot.c: tools/generate-sysroot.exe system/pico8.data.pod system/pico8.wasm system/boot.p8.rom
+src/sysroot.c: tools/generate-sysroot.exe system/pico8.data.pod system/pico8.wasm
 	$< system > $@
 
 system/pico8.data.pod: carts/pico8.js tools/extract-data-pod.exe
@@ -8,10 +8,6 @@ system/pico8.data.pod: carts/pico8.js tools/extract-data-pod.exe
 	tools/extract-data-pod.exe $< $@
 
 system/pico8.wasm: carts/pico8.wasm
-	@mkdir -p system
-	cp $< $@
-
-system/boot.p8.rom: carts/boot.p8.rom
 	@mkdir -p system
 	cp $< $@
 

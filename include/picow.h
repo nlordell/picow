@@ -43,8 +43,6 @@ union pw_gamepad {
 };
 
 struct pw_state {
-  struct pw_cart boot;
-
   union pw_gamepad gamepads[8];
 };
 

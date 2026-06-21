@@ -1,4 +1,4 @@
-#include "picow.h"
+#include "png.h"
 
 #define STBI_ONLY_PNG
 #define STBI_MAX_DIMENSIONS (160 * 205)

@@ -1,9 +1,9 @@
 carts/*.html
 carts/*.js
-carts/*.wasm
 carts/*.p8.png
 carts/*.p8.rom
-platform/sdl/picow
+carts/*.wasm
+picow
 src/sysroot.c
 system/
 target/

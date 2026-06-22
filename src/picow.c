@@ -46,8 +46,8 @@ struct pw_appstate {
   SDL_Window *window;
   SDL_Renderer *renderer;
   SDL_Texture *framebuffer;
-  SDL_FRect target;
   struct pw_gamepad gamepads[8];
+  SDL_FRect target;
 };
 
 #define FAIL(msg)                                                              \
@@ -56,80 +56,54 @@ struct pw_appstate {
   (SDL_LogCritical(0, msg ". %s", __VA_ARGS__, SDL_GetError()), SDL_APP_FAILURE)
 
 static void load_png_cart(struct pw_cart *cart, struct pw_png *png) {
-  for (size_t i = 0; i < sizeof cart->rom; i++) {
-    size_t x = i % 160;
-    size_t y = i / 160;
-    union pw_pixel p = png->image[y][x];
-    cart->rom[i] = ((p.ch.a & 0b11) << 6) | ((p.ch.r & 0b11) << 4) |
-                   ((p.ch.g & 0b11) << 2) | ((p.ch.b & 0b11));
-  }
 }
 
-static bool load_cart(struct pw_cart *cart, char *s) {
+static bool load_cart(struct pw_cart *cart, char *file) {
   bool result = false;
-
-  char *saveptr;
-  char *file = SDL_strtok_r(s, ":", &saveptr);
-  char *ext = SDL_strrchr(file, '.');
-  char *name = SDL_strtok_r(NULL, "", &saveptr);
 
   SDL_IOStream *rom = SDL_IOFromFile(file, "r");
   if (!rom) {
     goto cleanup;
   }
 
-  if (ext && SDL_strcmp(ext, ".png") == 0) {
-    Sint64 size = SDL_GetIOSize(rom);
-    if (size < 0) {
-      goto cleanup;
-    }
-    if (size > 1024 * 1024) {
-      SDL_SetError("cart .png is too large");
-      goto cleanup;
-    }
-    uint8_t data[1024 * 1024];
-    size_t n = SDL_ReadIO(rom, data, (size_t)size);
-    if (n != size) {
-      goto cleanup;
-    }
-    struct pw_png png;
-    if (!pw_png_decode(&png, data, n)) {
-      SDL_SetError("failed to decode cart .png");
-      goto cleanup;
-    }
-    load_png_cart(cart, &png);
-  } else {
-    size_t n = SDL_ReadIO(rom, cart->rom, sizeof cart->rom);
-    if (n != sizeof cart->rom) {
-      if (n > 0) {
-        SDL_SetError("cart rom is less than 32kB");
-      }
-      goto cleanup;
-    }
-    n = SDL_ReadIO(rom, cart->name, 1);
-    if (SDL_GetIOStatus(rom) != SDL_IO_STATUS_EOF) {
-      if (n > 0) {
-        SDL_SetError("cart rom is more than 32kB");
-      }
-      goto cleanup;
-    }
+  Sint64 size = SDL_GetIOSize(rom);
+  if (size < 0) {
+    goto cleanup;
+  }
+  if (size > 1024 * 1024) {
+    SDL_SetError("cart .png is too large");
+    goto cleanup;
+  }
+  uint8_t data[1024 * 1024];
+  size_t n = SDL_ReadIO(rom, data, (size_t)size);
+  if (n != size) {
+    goto cleanup;
+  }
+  struct pw_png png;
+  if (!pw_png_decode(&png, data, n)) {
+    SDL_SetError("failed to decode cart .png");
+    goto cleanup;
+  }
+
+  for (size_t i = 0; i < sizeof cart->rom; i++) {
+    size_t x = i % 160;
+    size_t y = i / 160;
+    union pw_pixel p = png.image[y][x];
+    cart->rom[i] = ((p.ch.a & 0b11) << 6) | ((p.ch.r & 0b11) << 4) |
+                   ((p.ch.g & 0b11) << 2) | ((p.ch.b & 0b11));
   }
 
   SDL_memset(cart->name, 0, sizeof cart->name);
-  if (name) {
-    SDL_strlcpy(cart->name, name, sizeof cart->name);
-  } else {
-    name = SDL_strrchr(file, '/');
-    name = name ? name + 1 : file;
-    char *ext = SDL_strrchr(name, '.');
-    size_t len = ext ? (size_t)(ext - name + 1) : SDL_strlen(name);
-    if (len >= sizeof cart->name) {
-      len = sizeof cart->name;
-    }
-    SDL_strlcpy(cart->name, name, len);
+  char *name = SDL_strrchr(file, '/');
+  name = name ? name + 1 : file;
+  char *ext = SDL_strrchr(name, '.');
+  size_t len = ext ? (size_t)(ext - name + 1) : SDL_strlen(name);
+  if (len >= sizeof cart->name) {
+    len = sizeof cart->name;
   }
+  SDL_strlcpy(cart->name, name, len);
 
-  SDL_LogDebug(0, "loaded cart '%s' as '%s'", s, cart->name);
+  SDL_LogDebug(0, "loaded cart '%s' as '%s'", file, cart->name);
   result = true;
 
 cleanup:
@@ -274,11 +248,26 @@ static SDL_AppResult handle_button(struct pw_appstate *state,
 
 static SDL_AppResult handle_keyboard(struct pw_appstate *state,
                                      SDL_KeyboardEvent *event) {
+#define MAP_KEY(sdlk, gbtn)                                                    \
+  case sdlk:                                                                   \
+    state->gamepads[0].state.b.gbtn = event->down;                             \
+    break
+
   switch (event->key) {
   case SDLK_ESCAPE:
   case SDLK_Q:
     return SDL_APP_SUCCESS;
+  MAP_KEY(SDLK_Z, o);
+  MAP_KEY(SDLK_X, x);
+  MAP_KEY(SDLK_UP, up);
+  MAP_KEY(SDLK_DOWN, down);
+  MAP_KEY(SDLK_LEFT, left);
+  MAP_KEY(SDLK_RIGHT, right);
+  MAP_KEY(SDLK_RETURN, menu);
   }
+
+#undef MAP_BUTTON
+
   return SDL_APP_CONTINUE;
 }
 

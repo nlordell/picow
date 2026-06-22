@@ -15,13 +15,7 @@ carts/%.html carts/%.js carts/%.wasm: carts/%.w ;
 carts/%.w: carts/%.p8
 	$(PICO8) $< -export "-w $(@:.w=.html)"
 
-carts/%.p8.png: carts/%.p8
-	$(PICO8) $< -export $@
-
-carts/%.p8.rom: carts/%.p8
-	$(PICO8) $< -export $@
-
 .PHONY: clean-system
 clean-system:
-	rm -f carts/*.html carts/*.js carts/*.wasm carts/*.p8.png carts/*.p8.rom src/sysroot.c
+	rm -f carts/*.html carts/*.js carts/*.wasm src/sysroot.c
 	rm -rf system/

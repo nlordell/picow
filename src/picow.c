@@ -50,74 +50,18 @@ struct pw_appstate {
   SDL_Renderer *renderer;
   struct pw_pxtexture framebuffer;
   struct pw_pxtexture unknown;
+  struct pw_pxtexture cartpng;
   struct pw_gamepad gamepads[8];
+  struct pw_cart cart;
+  char (*carts)[256];
+  int ncarts;
+  int cartidx;
 };
 
 #define FAIL(msg)                                                              \
   (SDL_LogCritical(0, msg ". %s", SDL_GetError()), SDL_APP_FAILURE)
 #define FAILF(msg, ...)                                                        \
   (SDL_LogCritical(0, msg ". %s", __VA_ARGS__, SDL_GetError()), SDL_APP_FAILURE)
-
-static bool load_cart(struct pw_png *png, struct pw_cart *cart, char *file) {
-  bool result = false;
-
-  SDL_IOStream *rom = SDL_IOFromFile(file, "r");
-  if (!rom) {
-    goto cleanup;
-  }
-
-  Sint64 size = SDL_GetIOSize(rom);
-  if (size < 0) {
-    goto cleanup;
-  }
-  if (size > 1024 * 1024) {
-    SDL_SetError("cart .png is too large");
-    goto cleanup;
-  }
-  uint8_t data[1024 * 1024];
-  size_t n = SDL_ReadIO(rom, data, (size_t)size);
-  if (n != size) {
-    goto cleanup;
-  }
-  if (!pw_png_decode(png, data, n)) {
-    SDL_SetError("failed to decode cart .png");
-    goto cleanup;
-  }
-
-  for (size_t i = 0; i < sizeof cart->rom; i++) {
-    size_t x = i % 160;
-    size_t y = i / 160;
-    union pw_pixel p = png->image[y][x];
-    cart->rom[i] = ((p.ch.a & 0b11) << 6) | ((p.ch.r & 0b11) << 4) |
-                   ((p.ch.g & 0b11) << 2) | ((p.ch.b & 0b11));
-  }
-
-  SDL_memset(cart->name, 0, sizeof cart->name);
-  char *name = SDL_strrchr(file, '/');
-  name = name ? name + 1 : file;
-  char *ext = SDL_strrchr(name, '.');
-  size_t len = ext ? (size_t)(ext - name + 1) : SDL_strlen(name);
-  if (len >= sizeof cart->name) {
-    len = sizeof cart->name;
-  }
-  SDL_strlcpy(cart->name, name, len);
-
-  SDL_LogDebug(0, "loaded cart '%s' as '%s'", file, cart->name);
-  result = true;
-
-cleanup:
-  result &= SDL_CloseIO(rom);
-  return result;
-}
-
-static bool load_unknown_png(struct pw_png *png) {
-  if (!pw_png_decode(png, pw_sysroot_unknown_p8_png.data, pw_sysroot_unknown_p8_png.len)) {
-    SDL_SetError("failed to decode unknown.p8.png");
-    return false;
-  }
-
-  return true;
-}
 
 static bool init_pxtexture(SDL_Renderer *renderer, struct pw_pxtexture *texture, int w, int h) {
   texture->handle =
@@ -163,12 +107,82 @@ static bool blit_cart_png(struct pw_pxtexture *texture, struct pw_png *png) {
   return true;
 }
 
+static bool load_cart(struct pw_pxtexture *texture, struct pw_cart *cart, char *file) {
+  bool result = false;
+
+  SDL_IOStream *rom = SDL_IOFromFile(file, "r");
+  if (!rom) {
+    goto cleanup;
+  }
+
+  Sint64 size = SDL_GetIOSize(rom);
+  if (size < 0) {
+    goto cleanup;
+  }
+  if (size > 1024 * 1024) {
+    SDL_SetError("cart .png is too large");
+    goto cleanup;
+  }
+  uint8_t data[1024 * 1024];
+  size_t n = SDL_ReadIO(rom, data, (size_t)size);
+  if (n != size) {
+    goto cleanup;
+  }
+  struct pw_png png;
+  if (!pw_png_decode(&png, data, n)) {
+    SDL_SetError("failed to decode cart .png");
+    goto cleanup;
+  }
+
+  for (size_t i = 0; i < sizeof cart->rom; i++) {
+    size_t x = i % 160;
+    size_t y = i / 160;
+    union pw_pixel p = png.image[y][x];
+    cart->rom[i] = ((p.ch.a & 0b11) << 6) | ((p.ch.r & 0b11) << 4) |
+                   ((p.ch.g & 0b11) << 2) | ((p.ch.b & 0b11));
+  }
+
+  if (!blit_cart_png(texture, &png)) {
+    return false;
+  }
+
+  SDL_memset(cart->name, 0, sizeof cart->name);
+  char *name = SDL_strrchr(file, '/');
+  name = name ? name + 1 : file;
+  char *ext = SDL_strrchr(name, '.');
+  size_t len = ext ? (size_t)(ext - name + 1) : SDL_strlen(name);
+  if (len >= sizeof cart->name) {
+    len = sizeof cart->name;
+  }
+  SDL_strlcpy(cart->name, name, len);
+
+  SDL_LogDebug(0, "loaded cart '%s' as '%s'", file, cart->name);
+  result = true;
+
+cleanup:
+  result &= SDL_CloseIO(rom);
+  return result;
+}
+
+static bool load_unknown_png(struct pw_pxtexture *texture) {
+  struct pw_png png;
+  if (!pw_png_decode(&png, pw_sysroot_unknown_p8_png.data, pw_sysroot_unknown_p8_png.len)) {
+    SDL_SetError("failed to decode unknown.p8.png");
+    return false;
+  }
+
+  return blit_cart_png(texture, &png);
+}
+
 static SDL_AppResult update_target_rect(struct pw_appstate *state, int w, int h) {
   if (!update_pxtexture_target(&state->framebuffer, w, h)) {
     return FAIL("failed to update framebuffer target");
   }
   if (!update_pxtexture_target(&state->unknown, w, h)) {
-    return FAIL("failed to update framebuffer target");
+    return FAIL("failed to update unknown cart target");
+  }
+  if (!update_pxtexture_target(&state->cartpng, w, h)) {
+    return FAIL("failed to update cart target");
   }
   return SDL_APP_CONTINUE;
 }
@@ -313,6 +327,28 @@ static SDL_AppResult handle_keyboard(struct pw_appstate *state,
 
 #undef MAP_BUTTON
 
+  if (state->ncarts > 0 && event->down) {
+    int cartidx = state->cartidx;
+    switch (event->key) {
+      case SDLK_LEFT:
+        state->cartidx = SDL_max(0, state->cartidx - 1);
+        break;
+      case SDLK_RIGHT:
+        state->cartidx = SDL_min(state->ncarts - 1, state->cartidx + 1);
+        break;
+      case SDLK_UP:
+        state->cartidx = SDL_max(0, state->cartidx - 10);
+        break;
+      case SDLK_DOWN:
+        state->cartidx = SDL_min(state->ncarts - 1, state->cartidx + 10);
+        break;
+    }
+
+    if (state->cartidx != cartidx && !load_cart(&state->cartpng, &state->cart, state->carts[state->cartidx])) {
+      return FAIL("failed to load cart png");
+    }
+  }
+
   return SDL_APP_CONTINUE;
 }
 
@@ -383,9 +419,29 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   if (!init_pxtexture(state->renderer, &state->unknown, 160, 205)) {
     return FAIL("failed to create unknown cart texture");
   }
-  struct pw_png unknown;
-  if (!load_unknown_png(&unknown) || !blit_cart_png(&state->unknown, &unknown)) {
+  if (!load_unknown_png(&state->unknown)) {
     return FAIL("failed to load unknown cart image");
+  }
+
+  if (!init_pxtexture(state->renderer, &state->cartpng, 160, 205)) {
+    return FAIL("failed to create cart selection texture");
+  }
+
+  char **cartfiles = SDL_GlobDirectory(carts, "*.p8.png", SDL_GLOB_CASEINSENSITIVE, &state->ncarts);
+  if (cartfiles == NULL) {
+    return FAIL("failed to read carts directory");
+  }
+  // Unfortunately, SDL returns files without the leading path, so we need to
+  // manually pre-pend it to each found cart.
+  state->carts = SDL_calloc(state->ncarts, sizeof *state->carts);
+  for (int i = 0; i < state->ncarts; i++) {
+    SDL_strlcat(state->carts[i], carts, sizeof *state->carts);
+    SDL_strlcat(state->carts[i], "/", sizeof *state->carts);
+    SDL_strlcat(state->carts[i], cartfiles[i], sizeof *state->carts);
+  }
+  SDL_free(cartfiles);
+  if (state->ncarts > 0 && !load_cart(&state->cartpng, &state->cart, state->carts[0])) {
+    return FAIL("unable to load cart");
   }
 
   return SDL_APP_CONTINUE;
@@ -404,7 +460,11 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 
   SDL_RenderClear(state->renderer);
   render_pxtexture(state->renderer, &state->framebuffer);
-  render_pxtexture(state->renderer, &state->unknown);
+  if (state->ncarts > 0) {
+    render_pxtexture(state->renderer, &state->cartpng);
+  } else {
+    render_pxtexture(state->renderer, &state->unknown);
+  }
   SDL_RenderPresent(state->renderer);
 
   return SDL_APP_CONTINUE;
@@ -440,10 +500,12 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   for (size_t i = 0; i < SDL_arraysize(state->gamepads); i++) {
     SDL_CloseGamepad(state->gamepads[i].handle);
   }
-  SDL_DestroyTexture(state->framebuffer.handle);
+  SDL_DestroyTexture(state->cartpng.handle);
   SDL_DestroyTexture(state->unknown.handle);
+  SDL_DestroyTexture(state->framebuffer.handle);
   SDL_DestroyRenderer(state->renderer);
   SDL_DestroyWindow(state->window);
+  SDL_free(state->carts);
   SDL_free(state);
 
   SDL_Log(0, "bye");

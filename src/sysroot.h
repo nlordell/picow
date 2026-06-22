@@ -11,5 +11,6 @@ struct pw_sysroot_data {
 
 extern struct pw_sysroot_data pw_sysroot_pico8_wasm;
 extern struct pw_sysroot_data pw_sysroot_pico8_data_pod;
+extern struct pw_sysroot_data pw_sysroot_unknown_p8_png;
 
 #endif

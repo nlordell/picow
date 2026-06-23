@@ -212,7 +212,7 @@ static void update_gamepad_state(struct pw_appstate *state, union pw_gamepad_sta
     break;
   }
 
-  if (state->ncarts > 0 && pressed) {
+  if (state->ncarts > 0 && pressed && gamepad == &state->gamepads[0].state) {
     switch (button) {
     case PW_BUTTON_LEFT:
       state->cartidx2 = SDL_max(0, state->cartidx2 - 1);
@@ -406,15 +406,19 @@ static SDL_AppResult handle_keyboard(struct pw_appstate *state,
       update_gamepad_state(state, gamepad, PW_BUTTON_X, event->down);
       break;
   case SDLK_UP:
+  case SDLK_K:
       update_gamepad_state(state, gamepad, PW_BUTTON_UP, event->down);
       break;
   case SDLK_DOWN:
+  case SDLK_J:
       update_gamepad_state(state, gamepad, PW_BUTTON_DOWN, event->down);
       break;
   case SDLK_LEFT:
+  case SDLK_H:
       update_gamepad_state(state, gamepad, PW_BUTTON_LEFT, event->down);
       break;
   case SDLK_RIGHT:
+  case SDLK_L:
       update_gamepad_state(state, gamepad, PW_BUTTON_RIGHT, event->down);
       break;
   case SDLK_RETURN:

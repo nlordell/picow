@@ -16,7 +16,7 @@ picow: $(OBJ) $(STBI_OBJ) $(WAMR_OBJ)
 .PHONY: lint
 lint:
 	clang-format -i src/*.[ch]
-	clang-tidy src/*.[ch] -- isystem lib/
+	clang-tidy --quiet src/*.[ch] -- -Ilib/
 
 .PHONY: clean
 clean: clean-carts clean-stbi clean-system clean-tools clean-wamr

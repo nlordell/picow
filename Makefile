@@ -1,19 +1,25 @@
-SRC = src/picow.c src/png.c src/sysroot.c
+SRC = src/picow.c src/sysroot.c
 OBJ = $(patsubst %.c,%.o,$(SRC))
 
 .PHONY: all
 all: picow carts ;
 
 include makefiles/carts.mk
+include makefiles/stbi.mk
 include makefiles/system.mk
 include makefiles/tools.mk
 include makefiles/wamr.mk
 
-picow: $(OBJ) $(WAMR_OBJ)
+picow: $(OBJ) $(STBI_OBJ) $(WAMR_OBJ)
 	$(CC) -o $@ $^ $$(pkg-config SDL3 --libs)
 
+.PHONY: lint
+lint:
+	clang-format -i src/*.[ch]
+	clang-tidy src/*.[ch] -- isystem lib/
+
 .PHONY: clean
-clean: clean-carts clean-system clean-tools clean-wamr
+clean: clean-carts clean-stbi clean-system clean-tools clean-wamr
 	rm -f picow $(OBJ)
 
 src/%.o: src/%.c

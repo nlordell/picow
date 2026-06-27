@@ -5,8 +5,8 @@
 #include <stdint.h>
 
 struct pw_sysroot_data {
-    size_t len;
-    uint8_t data[];
+  size_t len;
+  uint8_t data[];
 };
 
 extern struct pw_sysroot_data pw_sysroot_pico8_wasm;

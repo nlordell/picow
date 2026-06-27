@@ -55,9 +55,9 @@ int main(int argc, char *argv[argc]) {
     char const *name;
     char const *file;
   } entries[] = {
-      {"pw_sysroot_pico8_wasm", "pico8.wasm"},
-      {"pw_sysroot_pico8_data_pod", "pico8.data.pod"},
-      {"pw_sysroot_unknown_p8_png", "unknown.p8.png"},
+      {"pico8_wasm", "pico8.wasm"},
+      {"pico8_data_pod", "pico8.data.pod"},
+      {"unknown_p8_png", "unknown.p8.png"},
   };
   for (size_t i = 0; i < sizeof entries / sizeof entries[0]; i++) {
     char file[256];

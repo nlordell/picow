@@ -9,8 +9,8 @@ struct pw_sysroot_data {
   uint8_t data[];
 };
 
-extern struct pw_sysroot_data pw_sysroot_pico8_wasm;
-extern struct pw_sysroot_data pw_sysroot_pico8_data_pod;
-extern struct pw_sysroot_data pw_sysroot_unknown_p8_png;
+extern struct pw_sysroot_data pico8_wasm;
+extern struct pw_sysroot_data pico8_data_pod;
+extern struct pw_sysroot_data unknown_p8_png;
 
 #endif

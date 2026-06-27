@@ -74,6 +74,8 @@ struct pw_appstate {
   int ncarts;
   int cartidx;
   int cartidx2;
+  wasm_module_t module;
+  wasm_module_inst_t instance;
   enum pw_scene scene;
   enum pw_scene scene2;
 };
@@ -203,8 +205,7 @@ cleanup:
 }
 
 static bool load_unknown_png(struct pw_pxtexture *texture) {
-  uint32_t *png =
-      load_png(pw_sysroot_unknown_p8_png.data, pw_sysroot_unknown_p8_png.len);
+  uint32_t *png = load_png(unknown_p8_png.data, unknown_p8_png.len);
   if (png == NULL) {
     SDL_SetError("failed to decode unknown.p8.png");
     return false;
@@ -482,6 +483,14 @@ static void render_pxtexture(SDL_Renderer *renderer,
   SDL_RenderTexture(renderer, texture->handle, NULL, &texture->target);
 }
 
+static void *wasm_malloc(unsigned int size) { return SDL_malloc((size_t)size); }
+
+static void *wasm_realloc(void *ptr, unsigned int size) {
+  return SDL_realloc(ptr, (size_t)size);
+}
+
+static void wasm_free(void *ptr) { SDL_free(ptr); }
+
 static SDL_AppResult scene_cart_selection(struct pw_appstate *state) {
   if (state->cartidx != state->cartidx2) {
     state->cartidx = state->cartidx2;
@@ -498,6 +507,19 @@ static SDL_AppResult scene_cart_selection(struct pw_appstate *state) {
     render_pxtexture(state->renderer, &state->unknown);
   }
   SDL_RenderPresent(state->renderer);
+
+  return SDL_APP_CONTINUE;
+}
+
+static SDL_AppResult scene_game_init(struct pw_appstate *state) {
+  char err[1024];
+
+  state->instance =
+      wasm_runtime_instantiate(state->module, 1024, 0, err, sizeof err);
+  if (state->instance == NULL) {
+    SDL_SetError("%s", err);
+    return FAIL("failed to instantiate PICO-8 WebAssembly module");
+  }
 
   return SDL_APP_CONTINUE;
 }
@@ -546,7 +568,6 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
       }
       break;
     default:
-      fprintf(stderr, "ERROR: unknown option -%c\n", c); // NOLINT
       return SDL_APP_FAILURE;
     }
   }
@@ -580,21 +601,42 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
 
   char **cartfiles = SDL_GlobDirectory(
       carts, "*.p8.png", SDL_GLOB_CASEINSENSITIVE, &state->ncarts);
-  if (cartfiles == NULL) {
-    return FAIL("failed to read carts directory");
+  if (cartfiles != NULL) {
+    // Unfortunately, SDL returns files without the leading path, so we need to
+    // manually pre-pend it to each found cart.
+    state->carts = SDL_calloc(state->ncarts, sizeof *state->carts);
+    for (int i = 0; i < state->ncarts; i++) {
+      SDL_strlcat(state->carts[i], carts, sizeof *state->carts);
+      SDL_strlcat(state->carts[i], "/", sizeof *state->carts);
+      SDL_strlcat(state->carts[i], cartfiles[i], sizeof *state->carts);
+    }
+    SDL_free(cartfiles);
+
+    if (!load_cart(&state->cartpng, &state->cart, state->carts[0])) {
+      return FAIL("unable to load cart");
+    }
+  } else {
+    SDL_LogWarn(0, "failed to read carts directory. %s", SDL_GetError());
+    state->ncarts = 0;
   }
-  // Unfortunately, SDL returns files without the leading path, so we need to
-  // manually pre-pend it to each found cart.
-  state->carts = SDL_calloc(state->ncarts, sizeof *state->carts);
-  for (int i = 0; i < state->ncarts; i++) {
-    SDL_strlcat(state->carts[i], carts, sizeof *state->carts);
-    SDL_strlcat(state->carts[i], "/", sizeof *state->carts);
-    SDL_strlcat(state->carts[i], cartfiles[i], sizeof *state->carts);
+
+  struct RuntimeInitArgs init = {
+      .mem_alloc_type = Alloc_With_Allocator,
+      .mem_alloc_option.allocator.malloc_func = &wasm_malloc,
+      .mem_alloc_option.allocator.realloc_func = &wasm_realloc,
+      .mem_alloc_option.allocator.free_func = &wasm_free,
+  };
+  if (!wasm_runtime_full_init(&init)) {
+    SDL_SetError("unspecified error");
+    return FAIL("failed to initialize the WebAssembly runtime");
   }
-  SDL_free(cartfiles);
-  if (state->ncarts > 0 &&
-      !load_cart(&state->cartpng, &state->cart, state->carts[0])) {
-    return FAIL("unable to load cart");
+
+  char err[1024];
+  state->module =
+      wasm_runtime_load(pico8_wasm.data, pico8_wasm.len, err, sizeof err);
+  if (state->module == NULL) {
+    SDL_SetError("%s", err);
+    return FAIL("failed to load the PICO-8 WebAssembly module");
   }
 
   state->scene = PW_SCENE_CART_SELECTION;
@@ -607,15 +649,20 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 
   if (state->scene != state->scene2) {
     state->scene = state->scene2;
+    switch (state->scene) {
+    case PW_SCENE_CART_SELECTION:
+      // TODO(nlordell): re-read cart directory?
+      break;
+    case PW_SCENE_GAME:
+      return scene_game_init(state);
+    }
   }
 
   switch (state->scene) {
   case PW_SCENE_CART_SELECTION:
     return scene_cart_selection(state);
-    break;
   case PW_SCENE_GAME:
     return scene_game(state);
-    break;
   }
 }
 
@@ -646,6 +693,13 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
 void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   struct pw_appstate *state = appstate;
 
+  if (state->module) {
+    if (state->instance) {
+      wasm_runtime_deinstantiate(state->instance);
+    }
+    wasm_runtime_unload(state->module);
+    wasm_runtime_destroy();
+  }
   for (size_t i = 0; i < SDL_arraysize(state->gamepads); i++) {
     SDL_CloseGamepad(state->gamepads[i].handle);
   }

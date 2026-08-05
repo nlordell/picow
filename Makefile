@@ -1,4 +1,4 @@
-SRC = src/picow.c src/sysroot.c
+SRC = src/picow.c src/emrt.c src/sysroot.c
 OBJ = $(patsubst %.c,%.o,$(SRC))
 
 .PHONY: all

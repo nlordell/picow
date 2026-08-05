@@ -10,6 +10,7 @@
 #include <stb/stbi.h>
 #include <wamr/wamr.h>
 
+#include "emrt.h"
 #include "sysroot.h"
 
 static void usage(char const *name) {
@@ -467,16 +468,7 @@ static SDL_AppResult handle_keyboard(struct pw_appstate *state,
   return SDL_APP_CONTINUE;
 }
 
-static void blit_framebuffer(struct pw_appstate *state, uint32_t *fb) {
-  uint32_t r = (uint32_t)(state->gamepads[0].state.raw << 1);
-  uint32_t g = (uint32_t)(state->gamepads[1].state.raw << 9);
-  uint32_t px = r | g | 0xffff0000;
-  for (int x = 0; x < 128; x++) {
-    for (int y = 0; y < 128; y++) {
-      fb[x + y * 128] = px;
-    }
-  }
-}
+
 
 static void render_pxtexture(SDL_Renderer *renderer,
                              struct pw_pxtexture *texture) {
@@ -514,24 +506,30 @@ static SDL_AppResult scene_cart_selection(struct pw_appstate *state) {
 static SDL_AppResult scene_game_init(struct pw_appstate *state) {
   char err[1024];
 
+  /* Instantiate with a generous stack – PICO-8's Lua runtime uses a lot. */
   state->instance =
-      wasm_runtime_instantiate(state->module, 1024, 0, err, sizeof err);
+      wasm_runtime_instantiate(state->module, 64 * 1024, 0, err, sizeof err);
   if (state->instance == NULL) {
     SDL_SetError("%s", err);
     return FAIL("failed to instantiate PICO-8 WebAssembly module");
+  }
+
+  if (!emrt_start(state->instance,
+                  state->cart.name, state->cart.rom,
+                  state->framebuffer.handle)) {
+    SDL_SetError("Emscripten runtime startup failed");
+    return FAIL("failed to start PICO-8");
   }
 
   return SDL_APP_CONTINUE;
 }
 
 static SDL_AppResult scene_game(struct pw_appstate *state) {
-  void *fb;
-  int pitch;
-  if (!SDL_LockTexture(state->framebuffer.handle, NULL, &fb, &pitch)) {
-    return FAIL("failed to lock framebuffer");
+  emrt_set_buttons(state->gamepads[0].state.raw,
+                   state->gamepads[1].state.raw);
+  if (!emrt_tick()) {
+    return SDL_APP_SUCCESS;
   }
-  blit_framebuffer(state, (uint32_t *)fb);
-  SDL_UnlockTexture(state->framebuffer.handle);
 
   SDL_RenderClear(state->renderer);
   render_pxtexture(state->renderer, &state->framebuffer);
@@ -631,12 +629,22 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return FAIL("failed to initialize the WebAssembly runtime");
   }
 
+  if (!emrt_register_natives()) {
+    SDL_SetError("unspecified error");
+    return FAIL("failed to register Emscripten native functions");
+  }
+
   char err[1024];
   state->module =
       wasm_runtime_load(pico8_wasm.data, pico8_wasm.len, err, sizeof err);
   if (state->module == NULL) {
     SDL_SetError("%s", err);
     return FAIL("failed to load the PICO-8 WebAssembly module");
+  }
+
+  if (!emrt_link_globals(state->module)) {
+    SDL_SetError("unspecified error");
+    return FAIL("failed to link PICO-8 WebAssembly globals");
   }
 
   state->scene = PW_SCENE_CART_SELECTION;
@@ -695,6 +703,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
 
   if (state->module) {
     if (state->instance) {
+      emrt_stop();
       wasm_runtime_deinstantiate(state->instance);
     }
     wasm_runtime_unload(state->module);

@@ -1,5 +1,5 @@
 tools/%.exe: tools/%.c
-	$(CC) -o $@ $<
+	$(CC) $(CFLAGS) $< -o $@
 
 .PHONY: clean-tools
 clean-tools:

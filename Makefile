@@ -1,3 +1,7 @@
+CC      = gcc
+CFLAGS  = -std=c99 -Wextra -O2 -Ilib/ $(shell pkg-config SDL3 --cflags)
+LDFLAGS = $(shell pkg-config SDL3 --libs)
+
 SRC = src/picow.c src/sysroot.c
 OBJ = $(patsubst %.c,%.o,$(SRC))
 
@@ -11,7 +15,7 @@ include makefiles/tools.mk
 include makefiles/wamr.mk
 
 picow: $(OBJ) $(STBI_OBJ) $(WAMR_OBJ)
-	$(CC) -o $@ $^ $$(pkg-config SDL3 --libs)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
 .PHONY: lint
 lint:
@@ -23,4 +27,4 @@ clean: clean-carts clean-stbi clean-system clean-tools clean-wamr
 	rm -f picow $(OBJ)
 
 src/%.o: src/%.c
-	$(CC) -c -o $@ $< -Ilib/ $$(pkg-config SDL3 --cflags)
+	$(CC) $(CFLAGS) -c $< -o $@

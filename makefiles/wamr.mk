@@ -28,7 +28,8 @@ WAMR_SRC = lib/wamr/core/iwasm/common/wasm_application.c \
            lib/wamr/custom/platform.c \
            lib/wamr/custom/runtime.c
 
-WAMR_CFLAGS = -DBH_FREE=wasm_runtime_free \
+WAMR_CFLAGS = $(CFLAGS) -Wno-unused-parameter \
+              -DBH_FREE=wasm_runtime_free \
               -DBH_MALLOC=wasm_runtime_malloc \
               -DWASM_ENABLE_FAST_INTERP=1 \
               -DWASM_ENABLE_INTERP=1 \

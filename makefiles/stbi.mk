@@ -5,7 +5,7 @@ STBI_OBJ = $(patsubst %.c,%.o,$(STBI_SRC))
 stbi: $(STBI_OBJ) ;
 
 lib/stb/%.o: lib/stb/%.c
-	$(CC) -c -o $@ $< $$(pkg-config SDL3 --cflags)
+	$(CC) $(CFLAGS) -Wno-unused-function -c $< -o $@
 
 .PHONY: clean-stbi
 clean-stbi:

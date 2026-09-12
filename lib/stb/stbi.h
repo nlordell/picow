@@ -1,3 +1,5 @@
+#include <SDL3/SDL_stdinc.h>
+
 #define STBI_ONLY_PNG
 #define STBI_MAX_DIMENSIONS (160 * 205)
 #define STBI_NO_FAILURE_STRINGS

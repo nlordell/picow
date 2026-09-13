@@ -1,11 +1,4 @@
-carts/*.html
-carts/*.js
 carts/*.p8.png
-carts/*.p8.rom
-carts/*.wasm
-picow
+config.mk
 src/sysroot.c
-system/
 target/
-tools/*.exe
-**/*.o

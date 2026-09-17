@@ -1,3 +1,4 @@
+#include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -14,7 +15,7 @@
 
 static void usage(char const *name) {
   // clang-format off
-  printf("Usage: %s [-s <sysroot>] [-c <carts>] [-v[v[v]]]\n", name);
+  printf("Usage: %s [-c <carts>] [-v[v[v]]]\n", name);
   printf("  -c <carts>    Carts directory. Defaults to 'carts'.\n");
   printf("  -v[v[v]]      Increasingly verbose logging.\n");
   // clang-format on
@@ -70,7 +71,7 @@ struct pw_appstate {
   struct pw_pxtexture cartpng;
   struct pw_gamepad gamepads[8];
   struct pw_cart cart;
-  char (*carts)[256];
+  char (*carts)[PATH_MAX];
   int ncarts;
   int cartidx;
   int cartidx2;
@@ -80,10 +81,9 @@ struct pw_appstate {
   enum pw_scene scene2;
 };
 
-#define FAIL(msg)                                                              \
-  (SDL_LogCritical(0, msg ". %s", SDL_GetError()), SDL_APP_FAILURE)
-#define FAILF(msg, ...)                                                        \
-  (SDL_LogCritical(0, msg ". %s", __VA_ARGS__, SDL_GetError()), SDL_APP_FAILURE)
+#define FAIL(msg, ...)                                                         \
+  (SDL_LogCritical(0, msg ". %s", ##__VA_ARGS__, SDL_GetError()),              \
+   SDL_APP_FAILURE)
 
 static bool init_pxtexture(SDL_Renderer *renderer, struct pw_pxtexture *texture,
                            int w, int h) {
@@ -602,20 +602,27 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
 
   char **cartfiles = SDL_GlobDirectory(
       carts, "*.p8.png", SDL_GLOB_CASEINSENSITIVE, &state->ncarts);
-  if (cartfiles != NULL) {
+  if (cartfiles != NULL && state->ncarts > 0) {
     // Unfortunately, SDL returns files without the leading path, so we need to
     // manually pre-pend it to each found cart.
     state->carts = SDL_calloc(state->ncarts, sizeof *state->carts);
     for (int i = 0; i < state->ncarts; i++) {
       SDL_strlcat(state->carts[i], carts, sizeof *state->carts);
       SDL_strlcat(state->carts[i], "/", sizeof *state->carts);
-      SDL_strlcat(state->carts[i], cartfiles[i], sizeof *state->carts);
+      size_t clen =
+          SDL_strlcat(state->carts[i], cartfiles[i], sizeof *state->carts);
+      if (clen + 1 >= PATH_MAX) {
+        return FAIL("invalid cart path '%s'", cartfiles[i]);
+      }
     }
     SDL_free(cartfiles);
 
     if (!load_cart(&state->cartpng, &state->cart, state->carts[0])) {
       return FAIL("unable to load cart");
     }
+  } else if (cartfiles != NULL) {
+    SDL_LogWarn(0, "empty carts directory");
+    SDL_free(cartfiles);
   } else {
     SDL_LogWarn(0, "failed to read carts directory. %s", SDL_GetError());
     state->ncarts = 0;

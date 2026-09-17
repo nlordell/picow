@@ -1,4 +1,3 @@
+build/
 carts/*.p8.png
 config.mk
-src/sysroot.c
-target/

@@ -48,7 +48,7 @@ $(TARGET)/picow: $(PICOW_OBJ) $(TARGET)/libstb.a $(TARGET)/libwamr.a
 	@ echo "CC\t$@"
 	@ $(CC) $(PICOW_OBJ) -o $@ $(PICOW_LDFLAGS)
 
-$(OUT)/src/%.o: src/%.c $(SYSTEM)
+$(OUT)/src/%.o: src/%.c $(SYSTEM)/sysroot.h
 	@ echo "CC\t$@"
 	@ mkdir -p $(dir $@)
 	@ $(CC) $(PICOW_CFLAGS) -I$(SYSTEM) -c $< -o $@
@@ -75,25 +75,21 @@ $(OUT)/lib/wamr/%.o: lib/wamr/%.c
 	@ mkdir -p $(dir $@)
 	@ $(CC) $(WAMR_CFLAGS) -c $< -o $@
 
-.PHONY: $(SYSTEM)
-$(SYSTEM): $(SYSTEM)/sysroot.c ;
-
-$(SYSTEM)/sysroot.c: $(TOOLS)/generate-sysroot \
-               $(SYSTEM)/pico8.data.pod \
-               $(SYSTEM)/pico8.wasm \
-               $(SYSTEM)/unknown.p8.png
-	@ echo "TOOL\t$@"
-	@ $< $(SYSTEM) $(dir $@)
+$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c: $(TOOLS)/generate-sysroot \
+                                         $(SYSTEM)/pico8.data.pod \
+                                         $(SYSTEM)/pico8.wasm \
+                                         $(SYSTEM)/unknown.p8.png
+	@ echo "TOOL\t$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c"
+	@ $< $(SYSTEM)
 
 $(SYSTEM)/pico8.data.pod: $(TOOLS)/extract-data-pod $(SYSTEM)/pico8.js
 	@ echo "TOOL\t$@"
 	@ $< $(SYSTEM)/pico8.js $@
 
-$(SYSTEM)/%.html $(SYSTEM)/%.js $(SYSTEM)/%.wasm: $(SYSTEM)/%.w ;
-$(SYSTEM)/%.w: carts/%.p8
-	@ echo "PICO8\t$(@:.w=.html)"
+$(SYSTEM)/%.html $(SYSTEM)/%.js $(SYSTEM)/%.wasm: carts/%.p8
+	@ echo "PICO8\t$(SYSTEM)/$*.html $(SYSTEM)/$*.js $(SYSTEM)/$*.wasm"
 	@ mkdir -p $(dir $@)
-	@ $(PICO8) $< -export "-w $(@:.w=.html)" >/dev/null
+	@ $(PICO8) $< -export "-w $(SYSTEM)/$*.html" >/dev/null
 
 $(SYSTEM)/%.p8.png: carts/%.p8.png
 	@ echo "CP\t$@"
@@ -109,8 +105,6 @@ carts/%.p8.png: carts/%.p8
 	@ echo "PICO8\t$@"
 	@ $(PICO8) $< -export $@ >/dev/null
 
--include $(PICOW_OBJ:.o=.d) $(STB_OBJ:.o=.d) $(WAMR_OBJ:.o=.d)
-
 .PHONY: build/compile_commands.json
 build/compile_commands.json: $(TOOLS)/ccj
 	@ rm -rf $(OUT)
@@ -124,3 +118,5 @@ build/compile_commands.json: $(TOOLS)/ccj
 .PHONY: clean
 clean:
 	rm -rf $(CARTS) build/
+
+-include $(PICOW_OBJ:.o=.d) $(STB_OBJ:.o=.d) $(WAMR_OBJ:.o=.d)

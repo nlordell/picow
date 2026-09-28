@@ -1,3 +1,4 @@
 build/
+carts/*.p8.dir/
 carts/*.p8.png
 config.mk

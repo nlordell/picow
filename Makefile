@@ -16,13 +16,9 @@ TOOLS  := build/tools
 SYSTEM := build/system
 
 PICOW_CFLAGS  := $(CFLAGS) $(SDL3_CFLAGS) -Ilib/
-PICOW_LDFLAGS := $(LDFLAGS) $(SDL3_LIBS) -L$(TARGET) -lstb -lwamr
+PICOW_LDFLAGS := $(LDFLAGS) $(SDL3_LIBS) -L$(TARGET) -lwamr
 PICOW_SRC     := $(wildcard src/*.c) $(SYSTEM)/sysroot.c
 PICOW_OBJ     := $(patsubst %.c,$(OUT)/%.o,$(PICOW_SRC:build/%=%))
-
-STB_CFLAGS := $(CFLAGS) $(SDL3_CFLAGS) -Wno-unused-function
-STB_SRC    := $(wildcard lib/stb/*.c)
-STB_OBJ    := $(patsubst %.c,$(OUT)/%.o,$(STB_SRC))
 
 WAMR_CFLAGS := $(CFLAGS) -Wno-unused-parameter \
                -DBH_FREE=wasm_runtime_free \
@@ -44,7 +40,7 @@ CARTS := $(patsubst %,%.png,$(wildcard carts/*.p8))
 .PHONY: all
 all: $(TARGET)/picow $(CARTS) ;
 
-$(TARGET)/picow: $(PICOW_OBJ) $(TARGET)/libstb.a $(TARGET)/libwamr.a
+$(TARGET)/picow: $(PICOW_OBJ) $(TARGET)/libwamr.a
 	@ echo "CC\t$@"
 	@ $(CC) $(PICOW_OBJ) -o $@ $(PICOW_LDFLAGS)
 
@@ -56,15 +52,6 @@ $(OUT)/system/%.o: $(SYSTEM)/%.c
 	@ echo "CC\t$@"
 	@ mkdir -p $(dir $@)
 	@ $(CC) $(PICOW_CFLAGS) -Isrc/ -c $< -o $@
-
-$(TARGET)/libstb.a: $(STB_OBJ)
-	@ echo "AR\t$@"
-	@ $(AR) rcs $@ $^
-
-$(OUT)/lib/stb/%.o: lib/stb/%.c
-	@ echo "CC\t$@"
-	@ mkdir -p $(dir $@)
-	@ $(CC) $(STB_CFLAGS) -c $< -o $@
 
 $(TARGET)/libwamr.a: $(WAMR_OBJ)
 	@ echo "AR\t$@"
@@ -119,4 +106,4 @@ build/compile_commands.json: $(TOOLS)/ccj
 clean:
 	rm -rf $(CARTS) build/
 
--include $(PICOW_OBJ:.o=.d) $(STB_OBJ:.o=.d) $(WAMR_OBJ:.o=.d)
+-include $(PICOW_OBJ:.o=.d) $(WAMR_OBJ:.o=.d)

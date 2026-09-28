@@ -4,7 +4,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
-#include <stb/stbi.h>
 #include <wamr/wamr.h>
 
 #include "cart.h"

@@ -119,8 +119,9 @@ int main(int argc, char *argv[argc + 1]) {
     char const *name;
     char const *file;
   } entries[] = {
-      {"pico8_wasm", "pico8.wasm"},
       {"pico8_data_pod", "pico8.data.pod"},
+      {"pico8_wasm", "pico8.wasm"},
+      {"stub_pico8_wasm", "stub/pico8.wasm"},
       {"unknown_p8_png", "unknown.p8.png"},
   };
   for (size_t i = 0; i < sizeof entries / sizeof entries[0]; i++) {

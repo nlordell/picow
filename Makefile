@@ -1,9 +1,10 @@
 -include config.mk
 
-CC     ?= cc
-AR     ?= ar
-HOSTCC ?= cc
-PICO8  ?= pico8
+CC       ?= cc
+AR       ?= ar
+HOSTCC   ?= cc
+PICO8    ?= pico8
+WAT2WASM ?= wat2wasm
 
 ARCH        ?= $(shell uname -m)
 CFLAGS      += -std=c99 -Wall -Wextra -O2 -MMD
@@ -65,6 +66,7 @@ $(OUT)/lib/wamr/%.o: lib/wamr/%.c
 $(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c: $(TOOLS)/generate-sysroot \
                                          $(SYSTEM)/pico8.data.pod \
                                          $(SYSTEM)/pico8.wasm \
+                                         $(SYSTEM)/stub/pico8.wasm \
                                          $(SYSTEM)/unknown.p8.png
 	@ echo "TOOL\t$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c"
 	@ $< $(SYSTEM)
@@ -82,6 +84,11 @@ $(SYSTEM)/%.p8.png: carts/%.p8.png
 	@ echo "CP\t$@"
 	@ mkdir -p $(dir $@)
 	@ cp $< $@
+
+$(SYSTEM)/stub/%.wasm: stub/%.wat
+	@ echo "WAT2WASM\t$@"
+	@ mkdir -p $(dir $@)
+	@ $(WAT2WASM) $< -o $@
 
 $(TOOLS)/%: tools/%.c
 	@ echo "CC\t$@"

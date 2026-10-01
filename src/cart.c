@@ -2,6 +2,7 @@
 #include <SDL3/SDL_surface.h>
 
 #include "cart.h"
+#include "path.h"
 #include "sysroot.h"
 
 #define STBI_ONLY_PNG
@@ -26,34 +27,15 @@ static int stbi__mul2shorts_valid(int, int) __attribute__((unused));
 #define PATH_SEP '/'
 #endif
 
-static bool name_strip_extension(char name[PW_NAME_MAX], char const *src,
-                                 char const *ext) {
-  size_t slen = SDL_strlen(src);
-  size_t elen = SDL_strlen(ext);
-
-  if (slen < elen) {
-    return false;
-  }
-
-  size_t len = slen - elen;
-  if (len >= PW_NAME_MAX || SDL_strcmp(src + len, ext)) {
-    return false;
-  }
-
-  SDL_strlcpy(name, src, len + 1);
-  return true;
-}
-
 static bool cart_file_path(struct pw_cart_file *file, char const *dir,
                            char const *filename, char const *ext) {
-  size_t n =
-      SDL_snprintf(file->path, PW_PATH_MAX, "%s%c%s", dir, PATH_SEP, filename);
-  if (n >= PW_PATH_MAX) {
-    SDL_SetError("cart path exceeds maximum length");
+  if (!pw_pathjoin(file->path, PW_PATH_MAX, dir, filename, NULL) ||
+      !pw_stripext(file->name, PW_NAME_MAX, filename, ext)) {
+    SDL_SetError("invalid cart file name %s", filename);
     return false;
   }
 
-  return name_strip_extension(file->name, filename, ext);
+  return true;
 }
 
 static int cmp_cart_entry(void const *a, void const *b) {

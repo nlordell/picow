@@ -4,10 +4,10 @@
 #include <SDL3/SDL_render.h>
 
 /** The maximum supported PICO-8 cart path size. */
-#define PW_PATH_MAX 992
+#define PW_PATH_MAX 960
 
 /** The maximum supported PICO-8 cart name size. */
-#define PW_NAME_MAX 32
+#define PW_NAME_MAX 64
 
 /** The size of a PICO-8 ROM. */
 #define PW_ROM_SIZE 32768

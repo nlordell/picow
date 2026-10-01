@@ -7,14 +7,39 @@
 #include <wamr/wamr.h>
 
 #include "cart.h"
+#include "path.h"
 #include "sysroot.h"
 
 static void usage(char const *name) {
-  // clang-format off
-  printf("Usage: %s [-c <carts>] [-v[v[v]]]\n", name);
-  printf("  -c <carts>    Carts directory. Defaults to 'carts'.\n");
-  printf("  -v[v[v]]      Increasingly verbose logging.\n");
-  // clang-format on
+  printf("Usage: %s [-c <carts>] [-v[v[v]]]\n"
+         "  -c <carts>    Carts directory. Defaults to 'carts'.\n"
+         "  -v[v[v]]      Increasingly verbose logging.\n",
+         pw_basename(name));
+}
+
+static SDL_AppResult failf(char const *fmt, ...) {
+  va_list ap;
+  char *msg;
+  va_start(ap, fmt);
+  int n = SDL_vasprintf(&msg, fmt, ap);
+  va_end(ap);
+
+  if (n <= 0) {
+    msg = "unspecified failure";
+  }
+
+  char const *err = SDL_GetError();
+  if (err) {
+    SDL_LogCritical(0, "%s: %s", msg, err);
+  } else {
+    SDL_LogCritical(0, "%s", msg);
+  }
+
+  if (n > 0) {
+    SDL_free(msg);
+  }
+
+  return SDL_APP_FAILURE;
 }
 
 enum pw_button {
@@ -68,10 +93,6 @@ struct pw_appstate {
   enum pw_scene scene;
   enum pw_scene scene2;
 };
-
-#define FAIL(msg, ...)                                                         \
-  (SDL_LogCritical(0, msg ". %s", ##__VA_ARGS__, SDL_GetError()),              \
-   SDL_APP_FAILURE)
 
 static SDL_Texture *init_pxtexture(SDL_Renderer *renderer, int w, int h) {
   SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
@@ -169,7 +190,7 @@ static SDL_AppResult update_target_rect(struct pw_appstate *state, int w,
   }
 
   if (!update_pxtexture_target(texture, &state->target, w, h)) {
-    return FAIL("failed to update texture target");
+    return failf("failed to update texture target");
   }
 
   return SDL_APP_CONTINUE;
@@ -192,7 +213,7 @@ static SDL_AppResult add_gamepad(struct pw_appstate *state,
 
   SDL_Gamepad *gamepad = SDL_OpenGamepad(event->which);
   if (gamepad == NULL) {
-    return FAIL("failed to open gamepad");
+    return failf("failed to open gamepad");
   }
 
   SDL_LogDebug(0, "connected gamepad for player %zu", i + 1);
@@ -383,7 +404,7 @@ static SDL_AppResult scene_cart_selection(struct pw_appstate *state) {
   if (state->cartidx != state->cartidx2) {
     state->cartidx = state->cartidx2;
     if (!pw_cart_load(&state->carts->entries[state->cartidx], state->cart)) {
-      return FAIL("failed to load cart png");
+      return failf("failed to load cart png");
     }
   }
 
@@ -401,7 +422,7 @@ static SDL_AppResult scene_game_init(struct pw_appstate *state) {
       wasm_runtime_instantiate(state->module, 1024, 0, err, sizeof err);
   if (!state->instance) {
     SDL_SetError("%s", err);
-    return FAIL("failed to instantiate PICO-8 WebAssembly module");
+    return failf("failed to instantiate PICO-8 WebAssembly module");
   }
 
   wasm_function_inst_t ctor = wasm_runtime_lookup_function(
@@ -415,17 +436,17 @@ static SDL_AppResult scene_game_init(struct pw_appstate *state) {
   wasm_function_inst_t mix =
       wasm_runtime_lookup_function(state->instance, "_mix_0");
   if (!ctor || !start || !stackalloc || !dyncall || !mix) {
-    return FAIL("could not required exports");
+    return failf("could not required exports");
   }
 
   wasm_exec_env_t exec = wasm_runtime_create_exec_env(state->instance, 1024);
   if (exec == NULL) {
-    return FAIL("failed to create execution environment");
+    return failf("failed to create execution environment");
   }
   wasm_runtime_set_user_data(exec, state);
 
   if (!wasm_runtime_call_wasm(exec, ctor, 0, NULL)) {
-    return FAIL("error calling main");
+    return failf("error calling main");
   }
 
   uint32_t arg0;
@@ -433,13 +454,13 @@ static SDL_AppResult scene_game_init(struct pw_appstate *state) {
     char const value[] = "./pico8";
     uint32_t args[] = {(uint32_t)sizeof(value)};
     if (!wasm_runtime_call_wasm(exec, stackalloc, 1, args)) {
-      return FAIL("error allocating argument 0");
+      return failf("error allocating argument 0");
     }
 
     arg0 = args[0];
     char *target = wasm_runtime_addr_app_to_native(state->instance, arg0);
     if (!target) {
-      return FAIL("invalid argument 0 address");
+      return failf("invalid argument 0 address");
     }
 
     SDL_memcpy(target, value, sizeof(value));
@@ -450,13 +471,13 @@ static SDL_AppResult scene_game_init(struct pw_appstate *state) {
     uint32_t const value[] = {arg0, 0};
     uint32_t args[] = {(uint32_t)sizeof(value)};
     if (!wasm_runtime_call_wasm(exec, stackalloc, 1, args)) {
-      return FAIL("error allocating arguments array");
+      return failf("error allocating arguments array");
     }
 
     argv = args[0];
     char *target = wasm_runtime_addr_app_to_native(state->instance, argv);
     if (!target) {
-      return FAIL("invalid arguments array address");
+      return failf("invalid arguments array address");
     }
 
     SDL_memcpy(target, value, sizeof(value));
@@ -466,14 +487,14 @@ static SDL_AppResult scene_game_init(struct pw_appstate *state) {
   {
     uint32_t args[] = {1, argv};
     if (!wasm_runtime_call_wasm(exec, start, 2, args)) {
-      return FAIL("error calling main");
+      return failf("error calling main");
     }
     if (args[0]) {
-      return FAIL("main returned exit code");
+      return failf("main returned exit code");
     }
   }
   if (!state->mainfn) {
-    return FAIL("main loop function not set");
+    return failf("main loop function not set");
   }
 
   state->exec = exec;
@@ -486,23 +507,23 @@ static SDL_AppResult scene_game(struct pw_appstate *state) {
   {
     uint32_t args[] = {state->mainfn};
     if (!wasm_runtime_call_wasm(state->exec, state->dyncall, 1, args)) {
-      return FAIL("error calling main loop function");
+      return failf("error calling main loop function");
     }
   }
   {
     uint32_t args[] = {42, 1337};
     if (!wasm_runtime_call_wasm(state->exec, state->mix, 2, args)) {
-      return FAIL("error calling audio mixer");
+      return failf("error calling audio mixer");
     }
     if (!args[0]) {
-      return FAIL("audio mixing failed %d %d", args[0], args[1]);
+      return failf("audio mixing failed %d %d", args[0], args[1]);
     }
   }
 
   void *fb;
   int pitch;
   if (!SDL_LockTexture(state->framebuffer, NULL, &fb, &pitch)) {
-    return FAIL("failed to lock framebuffer");
+    return failf("failed to lock framebuffer");
   }
   blit_framebuffer(state, (uint32_t *)fb);
   SDL_UnlockTexture(state->framebuffer);
@@ -534,7 +555,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   *appstate = state;
 
   if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
-    return FAIL("failed to initialize SDL");
+    return failf("failed to initialize SDL");
   }
 
   char *carts = "carts";
@@ -566,30 +587,30 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
                                    SDL_WINDOW_HIGH_PIXEL_DENSITY |
                                        SDL_WINDOW_RESIZABLE,
                                    &state->window, &state->renderer)) {
-    return FAIL("failed to create window");
+    return failf("failed to create window");
   }
 
   if (!SDL_SetWindowMinimumSize(state->window, 160, 205)) {
-    return FAIL("failed to configure minimum window size");
+    return failf("failed to configure minimum window size");
   }
 
   state->framebuffer = init_pxtexture(state->renderer, 128, 128);
   if (!state->framebuffer) {
-    return FAIL("failed to create framebuffer");
+    return failf("failed to create framebuffer");
   }
 
   state->cart = pw_cart_init(state->renderer);
   if (!state->cart) {
-    return FAIL("failed to initialize cart");
+    return failf("failed to initialize cart");
   }
 
   state->carts = pw_carts_list(carts);
   if (!state->carts) {
-    return FAIL("failed to read carts directory");
+    return failf("failed to read carts directory");
   } else if (!state->carts->count) {
     SDL_LogWarn(0, "empty or missing carts directory");
   } else if (!pw_cart_load(&state->carts->entries[0], state->cart)) {
-    return FAIL("failed to load startup cart");
+    return failf("failed to load startup cart");
   }
 
   struct RuntimeInitArgs init = {
@@ -600,7 +621,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   };
   if (!wasm_runtime_full_init(&init)) {
     SDL_SetError("unspecified error");
-    return FAIL("failed to initialize the WebAssembly runtime");
+    return failf("failed to initialize the WebAssembly runtime");
   }
 
   struct NativeSymbol env[] = {
@@ -608,7 +629,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   };
   if (!wasm_runtime_register_natives_raw("env", env, SDL_arraysize(env))) {
     SDL_SetError("unspecified error");
-    return FAIL("failed to register host functions");
+    return failf("failed to register host functions");
   }
 
   char err[1024];
@@ -616,7 +637,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
                                     err, sizeof err);
   if (state->module == NULL) {
     SDL_SetError("%s", err);
-    return FAIL("failed to load the PICO-8 WebAssembly module");
+    return failf("failed to load the PICO-8 WebAssembly module");
   }
 
   struct NativeGlobal genv[] = {};
@@ -625,7 +646,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
       !wasm_runtime_link_globals(state->module, "global", genv,
                                  SDL_arraysize(genv))) {
     SDL_SetError("unspecified error");
-    return FAIL("failed to register host globals");
+    return failf("failed to register host globals");
   }
 
   state->scene = PW_SCENE_CART_SELECTION;

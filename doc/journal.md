@@ -1,3 +1,14 @@
+# 02.10.2026
+
+I figured out that PICO-8 is built with Emscripten using the [SDL 1.3 built-in](https://github.com/emscripten-core/emscripten/tree/main/system/include/SDL). We can use the headers to understand memory layout of the various pieces used by PICO-8. I noticed that:
+
+- AFAICT, it should only care about keyboard and mouse events (as joysticks are handled seprately with the "ASM constants" from JavaScript)
+- It has very simple interactions, and most of the work will be stubbing the glue code related to Emscripten itself (like filesystem things) as well as the game controller and audio bridge
+
+# 22.09.2026
+
+We can use `wasm2c` instead of embedding a WASM runtime: it is not only faster, but easier to build and glue together.
+
 # 21.06.2026
 
 Rebooting development of this project. Some things I've decided to change:

@@ -1,3 +1,4 @@
+#include "SDL3/SDL_init.h"
 #include <unistd.h>
 
 #define SDL_MAIN_USE_CALLBACKS
@@ -7,6 +8,7 @@
 #include <wamr/wamr.h>
 
 #include "cart.h"
+#include "input.h"
 #include "path.h"
 #include "sysroot.h"
 
@@ -42,33 +44,6 @@ static SDL_AppResult failf(char const *fmt, ...) {
   return SDL_APP_FAILURE;
 }
 
-enum pw_button {
-  PW_BUTTON_LEFT,
-  PW_BUTTON_RIGHT,
-  PW_BUTTON_UP,
-  PW_BUTTON_DOWN,
-  PW_BUTTON_O,
-  PW_BUTTON_X,
-  PW_BUTTON_MENU,
-};
-
-struct pw_gamepad {
-  SDL_Gamepad *handle;
-  union pw_gamepad_state {
-    uint8_t raw;
-    struct pw_gamepad_buttons {
-      bool left : 1;
-      bool right : 1;
-      bool up : 1;
-      bool down : 1;
-      bool o : 1;
-      bool x : 1;
-      bool menu : 1;
-      bool reserved : 1;
-    } b;
-  } state;
-};
-
 enum pw_scene {
   PW_SCENE_CART_SELECTION,
   PW_SCENE_GAME,
@@ -79,7 +54,7 @@ struct pw_appstate {
   SDL_Renderer *renderer;
   SDL_Texture *framebuffer;
   SDL_FRect target;
-  struct pw_gamepad gamepads[8];
+  struct pw_controllers controllers;
   struct pw_carts *carts;
   struct pw_cart *cart;
   ssize_t cartidx;
@@ -123,58 +98,6 @@ static bool update_pxtexture_target(SDL_Texture *texture, SDL_FRect *target,
   return true;
 }
 
-static void update_gamepad_state(struct pw_appstate *state,
-                                 union pw_gamepad_state *gamepad,
-                                 enum pw_button button, bool pressed) {
-  switch (button) {
-  case PW_BUTTON_LEFT:
-    gamepad->b.left = pressed;
-    break;
-  case PW_BUTTON_RIGHT:
-    gamepad->b.right = pressed;
-    break;
-  case PW_BUTTON_UP:
-    gamepad->b.up = pressed;
-    break;
-  case PW_BUTTON_DOWN:
-    gamepad->b.down = pressed;
-    break;
-  case PW_BUTTON_O:
-    gamepad->b.o = pressed;
-    break;
-  case PW_BUTTON_X:
-    gamepad->b.x = pressed;
-    break;
-  case PW_BUTTON_MENU:
-    gamepad->b.menu = pressed;
-    break;
-  }
-
-  ssize_t ncarts = (ssize_t)state->carts->count;
-  if (state->scene == PW_SCENE_CART_SELECTION && ncarts > 0 && pressed &&
-      gamepad == &state->gamepads[0].state) {
-    switch (button) {
-    case PW_BUTTON_LEFT:
-      state->cartidx2 = SDL_max(0, state->cartidx2 - 1);
-      break;
-    case PW_BUTTON_RIGHT:
-      state->cartidx2 = SDL_min(ncarts - 1, state->cartidx2 + 1);
-      break;
-    case PW_BUTTON_UP:
-      state->cartidx2 = SDL_max(0, state->cartidx2 - 10);
-      break;
-    case PW_BUTTON_DOWN:
-      state->cartidx2 = SDL_min(ncarts - 1, state->cartidx2 + 10);
-      break;
-    case PW_BUTTON_O:
-    case PW_BUTTON_X:
-    case PW_BUTTON_MENU:
-      state->scene2 = PW_SCENE_GAME;
-      break;
-    }
-  }
-}
-
 static SDL_AppResult update_target_rect(struct pw_appstate *state, int w,
                                         int h) {
   SDL_Texture *texture;
@@ -196,194 +119,9 @@ static SDL_AppResult update_target_rect(struct pw_appstate *state, int w,
   return SDL_APP_CONTINUE;
 }
 
-static SDL_AppResult add_gamepad(struct pw_appstate *state,
-                                 SDL_GamepadDeviceEvent *event) {
-  size_t ngamepads = SDL_arraysize(state->gamepads);
-
-  size_t i;
-  for (i = 0; i < ngamepads; i++) {
-    if (state->gamepads[i].handle == NULL) {
-      break;
-    }
-  }
-
-  if (i >= ngamepads) {
-    return SDL_APP_CONTINUE;
-  }
-
-  SDL_Gamepad *gamepad = SDL_OpenGamepad(event->which);
-  if (gamepad == NULL) {
-    return failf("failed to open gamepad");
-  }
-
-  SDL_LogDebug(0, "connected gamepad for player %zu", i + 1);
-  state->gamepads[i].handle = gamepad;
-  return SDL_APP_CONTINUE;
-}
-
-static SDL_AppResult remove_gamepad(struct pw_appstate *state,
-                                    SDL_GamepadDeviceEvent *event) {
-  size_t ngamepads = SDL_arraysize(state->gamepads);
-  for (size_t i = 0; i < ngamepads; i++) {
-    if (SDL_GetGamepadID(state->gamepads[i].handle) == event->which) {
-      SDL_CloseGamepad(state->gamepads[i].handle);
-      SDL_LogDebug(0, "disconnected gamepad for player %zu", i + 1);
-      state->gamepads[i].state.raw = 0;
-      break;
-    }
-  }
-  return SDL_APP_CONTINUE;
-}
-
-static union pw_gamepad_state *get_gamepad_state(struct pw_appstate *state,
-                                                 SDL_JoystickID id) {
-  size_t ngamepads = SDL_arraysize(state->gamepads);
-  for (size_t i = 0; i < ngamepads; i++) {
-    if (SDL_GetGamepadID(state->gamepads[i].handle) == id) {
-      return &state->gamepads[i].state;
-    }
-  }
-  return NULL;
-}
-
-static SDL_AppResult handle_axis(struct pw_appstate *state,
-                                 SDL_GamepadAxisEvent *event) {
-  union pw_gamepad_state *gamepad = get_gamepad_state(state, event->which);
-  if (gamepad == NULL) {
-    return SDL_APP_CONTINUE;
-  }
-
-  bool minus = event->value < -10000;
-  bool plus = event->value > 10000;
-
-  switch (event->axis) {
-  case SDL_GAMEPAD_AXIS_LEFTX:
-    update_gamepad_state(state, gamepad, PW_BUTTON_LEFT, minus);
-    update_gamepad_state(state, gamepad, PW_BUTTON_RIGHT, plus);
-    break;
-  case SDL_GAMEPAD_AXIS_LEFTY:
-    update_gamepad_state(state, gamepad, PW_BUTTON_UP, minus);
-    update_gamepad_state(state, gamepad, PW_BUTTON_DOWN, plus);
-    break;
-  }
-
-  // We also update the gamepad for player 2, which receives
-  // keypresses from the player 1's device to make playing games like
-  // POOM more fun.
-  if (gamepad == &state->gamepads[0].state &&
-      state->gamepads[1].handle == NULL) {
-    gamepad++;
-    switch (event->axis) {
-    case SDL_GAMEPAD_AXIS_RIGHTX:
-      update_gamepad_state(state, gamepad, PW_BUTTON_LEFT, minus);
-      update_gamepad_state(state, gamepad, PW_BUTTON_RIGHT, plus);
-      break;
-    case SDL_GAMEPAD_AXIS_RIGHTY:
-      update_gamepad_state(state, gamepad, PW_BUTTON_UP, minus);
-      update_gamepad_state(state, gamepad, PW_BUTTON_DOWN, plus);
-      break;
-    case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:
-      update_gamepad_state(state, gamepad, PW_BUTTON_O, plus);
-      break;
-    case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:
-      update_gamepad_state(state, gamepad, PW_BUTTON_X, plus);
-      break;
-    }
-  }
-
-  return SDL_APP_CONTINUE;
-}
-
-static SDL_AppResult handle_button(struct pw_appstate *state,
-                                   SDL_GamepadButtonEvent *event) {
-  union pw_gamepad_state *gamepad = get_gamepad_state(state, event->which);
-  if (gamepad == NULL) {
-    return SDL_APP_CONTINUE;
-  }
-
-  switch (event->button) {
-  case SDL_GAMEPAD_BUTTON_SOUTH:
-    update_gamepad_state(state, gamepad, PW_BUTTON_O, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_EAST:
-    update_gamepad_state(state, gamepad, PW_BUTTON_X, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_WEST:
-    update_gamepad_state(state, gamepad, PW_BUTTON_X, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_NORTH:
-    update_gamepad_state(state, gamepad, PW_BUTTON_O, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_BACK:
-    update_gamepad_state(state, gamepad, PW_BUTTON_MENU, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_START:
-    update_gamepad_state(state, gamepad, PW_BUTTON_MENU, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
-    update_gamepad_state(state, gamepad, PW_BUTTON_O, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
-    update_gamepad_state(state, gamepad, PW_BUTTON_X, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_DPAD_UP:
-    update_gamepad_state(state, gamepad, PW_BUTTON_UP, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-    update_gamepad_state(state, gamepad, PW_BUTTON_DOWN, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
-    update_gamepad_state(state, gamepad, PW_BUTTON_LEFT, event->down);
-    break;
-  case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
-    update_gamepad_state(state, gamepad, PW_BUTTON_RIGHT, event->down);
-    break;
-  }
-
-  return SDL_APP_CONTINUE;
-}
-
-static SDL_AppResult handle_keyboard(struct pw_appstate *state,
-                                     SDL_KeyboardEvent *event) {
-  union pw_gamepad_state *gamepad = &state->gamepads[0].state;
-
-  switch (event->key) {
-  case SDLK_ESCAPE:
-  case SDLK_Q:
-    return SDL_APP_SUCCESS;
-  case SDLK_Z:
-    update_gamepad_state(state, gamepad, PW_BUTTON_O, event->down);
-    break;
-  case SDLK_X:
-    update_gamepad_state(state, gamepad, PW_BUTTON_X, event->down);
-    break;
-  case SDLK_UP:
-  case SDLK_K:
-    update_gamepad_state(state, gamepad, PW_BUTTON_UP, event->down);
-    break;
-  case SDLK_DOWN:
-  case SDLK_J:
-    update_gamepad_state(state, gamepad, PW_BUTTON_DOWN, event->down);
-    break;
-  case SDLK_LEFT:
-  case SDLK_H:
-    update_gamepad_state(state, gamepad, PW_BUTTON_LEFT, event->down);
-    break;
-  case SDLK_RIGHT:
-  case SDLK_L:
-    update_gamepad_state(state, gamepad, PW_BUTTON_RIGHT, event->down);
-    break;
-  case SDLK_RETURN:
-    update_gamepad_state(state, gamepad, PW_BUTTON_MENU, event->down);
-    break;
-  }
-
-  return SDL_APP_CONTINUE;
-}
-
 static void blit_framebuffer(struct pw_appstate *state, uint32_t *fb) {
-  uint32_t r = (uint32_t)(state->gamepads[0].state.raw << 1);
-  uint32_t g = (uint32_t)(state->gamepads[1].state.raw << 9);
+  uint32_t r = (uint32_t)pw_controller_button(&state->controllers, 0) << 1;
+  uint32_t g = (uint32_t)pw_controller_button(&state->controllers, 1) << 9;
   uint32_t px = r | g | 0xffff0000;
   for (int x = 0; x < 128; x++) {
     for (int y = 0; y < 128; y++) {
@@ -399,6 +137,35 @@ static void *wasm_realloc(void *ptr, unsigned int size) {
 }
 
 static void wasm_free(void *ptr) { SDL_free(ptr); }
+
+static SDL_AppResult scene_cart_selection_event(struct pw_appstate *state) {
+  // TODO(nlordell): This is slightly incorrect, we actually want to keep track
+  // of general button states. Fix once we have a proper scene abstraction.
+
+  ssize_t ncarts = (ssize_t)state->carts->count;
+  if (ncarts <= 0) {
+    return SDL_APP_CONTINUE;
+  }
+
+  uint8_t button = pw_controller_button(&state->controllers, 0);
+  if (button & PW_BUTTON_LEFT) {
+    state->cartidx2 = SDL_max(0, state->cartidx2 - 1);
+  }
+  if (button & PW_BUTTON_RIGHT) {
+    state->cartidx2 = SDL_min(ncarts - 1, state->cartidx2 + 1);
+  }
+  if (button & PW_BUTTON_UP) {
+    state->cartidx2 = SDL_max(0, state->cartidx2 - 10);
+  }
+  if (button & PW_BUTTON_DOWN) {
+    state->cartidx2 = SDL_min(ncarts - 1, state->cartidx2 + 10);
+  }
+  if (button & (PW_BUTTON_O | PW_BUTTON_X | PW_BUTTON_MENU)) {
+    state->scene2 = PW_SCENE_GAME;
+  }
+
+  return SDL_APP_CONTINUE;
+}
 
 static SDL_AppResult scene_cart_selection(struct pw_appstate *state) {
   if (state->cartidx != state->cartidx2) {
@@ -599,6 +366,10 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return failf("failed to create framebuffer");
   }
 
+  if (!pw_controllers_init(&state->controllers)) {
+    return failf("failed to initialize player controllers");
+  }
+
   state->cart = pw_cart_init(state->renderer);
   if (!state->cart) {
     return failf("failed to initialize cart");
@@ -681,6 +452,54 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
   }
 }
 
+static SDL_AppResult HACK_gamepad_state(struct pw_appstate *state,
+                                        enum pw_button button, bool pressed) {
+  // TODO(nlordell): Just a hack for now before we implement a keyboard
+  // abstraction and split out the scenes.
+
+  enum pw_button *target = &state->controllers.players[0].button;
+  if (pressed) {
+    *target |= button;
+  } else {
+    *target &= ~button;
+  }
+
+  if (state->scene != PW_SCENE_CART_SELECTION) {
+    return SDL_APP_CONTINUE;
+  }
+
+  return scene_cart_selection_event(state);
+}
+
+static SDL_AppResult handle_keyboard(struct pw_appstate *state,
+                                     SDL_KeyboardEvent *event) {
+  switch (event->key) {
+  case SDLK_ESCAPE:
+  case SDLK_Q:
+    return SDL_APP_SUCCESS;
+  case SDLK_Z:
+    return HACK_gamepad_state(state, PW_BUTTON_O, event->down);
+  case SDLK_X:
+    return HACK_gamepad_state(state, PW_BUTTON_X, event->down);
+  case SDLK_UP:
+  case SDLK_K:
+    return HACK_gamepad_state(state, PW_BUTTON_UP, event->down);
+  case SDLK_DOWN:
+  case SDLK_J:
+    return HACK_gamepad_state(state, PW_BUTTON_DOWN, event->down);
+  case SDLK_LEFT:
+  case SDLK_H:
+    return HACK_gamepad_state(state, PW_BUTTON_LEFT, event->down);
+  case SDLK_RIGHT:
+  case SDLK_L:
+    return HACK_gamepad_state(state, PW_BUTTON_RIGHT, event->down);
+  case SDLK_RETURN:
+    return HACK_gamepad_state(state, PW_BUTTON_MENU, event->down);
+  }
+
+  return SDL_APP_CONTINUE;
+}
+
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
   struct pw_appstate *state = appstate;
 
@@ -690,14 +509,17 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
   case SDL_EVENT_QUIT:
     return SDL_APP_SUCCESS;
   case SDL_EVENT_GAMEPAD_ADDED:
-    return add_gamepad(state, &event->gdevice);
   case SDL_EVENT_GAMEPAD_REMOVED:
-    return remove_gamepad(state, &event->gdevice);
   case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-    return handle_axis(state, &event->gaxis);
   case SDL_EVENT_GAMEPAD_BUTTON_UP:
   case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-    return handle_button(state, &event->gbutton);
+    if (!pw_controllers_update(&state->controllers, event)) {
+      return SDL_APP_FAILURE;
+    };
+    if (state->scene == PW_SCENE_CART_SELECTION) {
+      return scene_cart_selection_event(state);
+    }
+    break;
   case SDL_EVENT_KEY_DOWN:
   case SDL_EVENT_KEY_UP:
     return handle_keyboard(state, &event->key);
@@ -716,9 +538,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
     wasm_runtime_unload(state->module);
     wasm_runtime_destroy();
   }
-  for (size_t i = 0; i < SDL_arraysize(state->gamepads); i++) {
-    SDL_CloseGamepad(state->gamepads[i].handle);
-  }
+  pw_controllers_destroy(&state->controllers);
   pw_carts_free(state->carts);
   pw_cart_free(state->cart);
   SDL_DestroyTexture(state->framebuffer);

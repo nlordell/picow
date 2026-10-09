@@ -1,5 +1,4 @@
 #include <SDL3/SDL_filesystem.h>
-#include <SDL3/SDL_surface.h>
 
 #include "cart.h"
 #include "path.h"
@@ -255,17 +254,22 @@ error:
   return NULL;
 }
 
-bool pw_cart_load(struct pw_cart_entry *entry, struct pw_cart *cart) {
-  if (!entry) {
-    SDL_InvalidParamError("entry");
-    return false;
-  }
+void pw_cart_free(struct pw_cart *cart) {
   if (!cart) {
     SDL_InvalidParamError("cart");
-    return false;
+    return;
   }
 
-  SDL_IOStream *png = SDL_IOFromFile(entry->file.path, "rb");
+  if (cart->png) {
+    SDL_DestroyTexture(cart->png);
+  }
+  SDL_free(cart);
+}
+
+static bool load_cart_png(char const *path, SDL_Texture *texture,
+                          uint8_t rom[PW_ROM_SIZE]) {
+
+  SDL_IOStream *png = SDL_IOFromFile(path, "rb");
   if (!png) {
     return false;
   }
@@ -299,15 +303,15 @@ bool pw_cart_load(struct pw_cart_entry *entry, struct pw_cart *cart) {
     goto cleanup;
   }
 
-  if (!blit_image(image, cart->png)) {
+  if (texture && !blit_image(image, texture)) {
     goto cleanup;
   }
 
   // Read steganographically encoded cart ROM.
-  for (size_t i = 0; i < sizeof cart->rom; i++) {
+  for (size_t i = 0; i < PW_ROM_SIZE; i++) {
     union png_pixel px = image[i];
     px.raw &= 0x03030303;
-    cart->rom[i] = (px.ch.a << 6) | (px.ch.r << 4) | (px.ch.g << 2) | px.ch.b;
+    rom[i] = (px.ch.a << 6) | (px.ch.r << 4) | (px.ch.g << 2) | px.ch.b;
   }
 
   result = true;
@@ -323,18 +327,77 @@ cleanup:
   return result;
 }
 
+bool pw_cart_load(struct pw_cart_entry *entry, struct pw_cart *cart) {
+  if (!entry) {
+    SDL_InvalidParamError("entry");
+    return false;
+  }
+  if (!cart) {
+    SDL_InvalidParamError("cart");
+    return false;
+  }
+
+  return load_cart_png(entry->file.path, cart->png, cart->rom);
+}
+
 static int cmp_cart_name(void const *a, void const *b) {
   char const *name = a;
   struct pw_cart_file const *file = b;
   return SDL_strcmp(name, file->name);
 }
 
-bool pw_cart_multi_load(struct pw_cart_entry *entry, struct pw_cart *cart,
-                        char const *name) {
+struct pw_multicart *pw_multicart_init(struct pw_cart_entry *entry,
+                                       struct pw_cart *cart) {
   if (!entry) {
-    SDL_InvalidParamError("entry");
+    SDL_InvalidParamError("cart");
     return false;
   }
+
+  struct pw_multicart *multi = SDL_malloc(sizeof(*multi));
+  if (!multi) {
+    return NULL;
+  }
+
+  struct pw_cart_entry *dst = &multi->entry;
+  if (entry->nmulti) {
+    dst->multi = SDL_malloc(entry->nmulti * sizeof(struct pw_cart_file));
+    if (!dst->multi) {
+      goto error;
+    }
+
+    for (size_t i = 0; i < entry->nmulti; ++i) {
+      SDL_memcpy(&dst->multi[i], &entry->multi[i], sizeof(struct pw_cart_file));
+    }
+  }
+  SDL_memcpy(&dst->file, &entry->file, sizeof(struct pw_cart_file));
+  dst->nmulti = entry->nmulti;
+
+  if (cart) {
+    SDL_memcpy(multi->rom, cart->rom, PW_ROM_SIZE);
+  } else if (!load_cart_png(entry->file.path, NULL, multi->rom)) {
+    goto error;
+  }
+
+  return multi;
+
+error:
+  pw_multicart_free(multi);
+  return NULL;
+}
+
+void pw_multicart_free(struct pw_multicart *cart) {
+  if (!cart) {
+    SDL_InvalidParamError("cart");
+    return;
+  }
+
+  if (cart->entry.multi) {
+    SDL_free(cart->entry.multi);
+  }
+  SDL_free(cart);
+}
+
+bool pw_multicart_load(struct pw_multicart *cart, char const *name) {
   if (!cart) {
     SDL_InvalidParamError("cart");
     return false;
@@ -369,14 +432,14 @@ bool pw_cart_multi_load(struct pw_cart_entry *entry, struct pw_cart *cart,
 
   // Check if we are loading the main cart. If so, fall back to loading the
   // main cart PNG.
-  if (!SDL_strcmp(entry->file.name, sanitized_name)) {
-    return pw_cart_load(entry, cart);
+  if (!SDL_strcmp(cart->entry.file.name, sanitized_name)) {
+    return load_cart_png(cart->entry.file.path, NULL, cart->rom);
   }
 
   // Find the multi-cart by name.
   struct pw_cart_file *file =
-      SDL_bsearch(sanitized_name, entry->multi, entry->nmulti,
-                  sizeof(*entry->multi), cmp_cart_name);
+      SDL_bsearch(sanitized_name, cart->entry.multi, cart->entry.nmulti,
+                  sizeof(*cart->entry.multi), cmp_cart_name);
   if (!file) {
     return false;
   }
@@ -406,19 +469,4 @@ bool pw_cart_multi_load(struct pw_cart_entry *entry, struct pw_cart *cart,
 cleanup:
   result &= SDL_CloseIO(rom);
   return result;
-}
-
-/**
- * Frees a cart and all of its resources.
- */
-void pw_cart_free(struct pw_cart *cart) {
-  if (!cart) {
-    SDL_InvalidParamError("cart");
-    return;
-  }
-
-  if (cart->png) {
-    SDL_DestroyTexture(cart->png);
-  }
-  SDL_free(cart);
 }

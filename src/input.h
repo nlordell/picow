@@ -1,6 +1,8 @@
 #ifndef PW_INPUT_H
 #define PW_INPUT_H
 
+#include <SDL3/SDL_events.h>
+
 #include "fb.h"
 #include "player.h"
 

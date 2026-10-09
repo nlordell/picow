@@ -1,6 +1,5 @@
 #include <SDL3/SDL_log.h>
 
-#include "fb.h"
 #include "input.h"
 
 struct pw_input *pw_input_init(void) {

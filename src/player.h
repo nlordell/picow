@@ -2,6 +2,8 @@
 #define PW_PLAYER_H
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_joystick.h>
 
 #define PW_PLAYERS_MAX 8
 

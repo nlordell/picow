@@ -46,7 +46,12 @@ bool pw_fb_coordinates(struct pw_framebuffer *fb, float wx, float wy,
 /**
  * Blits the pixel data to the framebuffer.
  */
-bool pw_fb_flip(struct pw_framebuffer *fb,
+bool pw_fb_blit(struct pw_framebuffer *fb,
                 uint32_t const pixels[PW_FB_WIDTH * PW_FB_HEIGHT]);
+
+/**
+ * Renders the the framebuffer.
+ */
+bool pw_fb_render(struct pw_framebuffer *fb);
 
 #endif

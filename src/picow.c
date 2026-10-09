@@ -1,4 +1,3 @@
-#include "SDL3/SDL_init.h"
 #include <unistd.h>
 
 #define SDL_MAIN_USE_CALLBACKS
@@ -52,9 +51,12 @@ enum pw_scene {
 struct pw_appstate {
   SDL_Window *window;
   SDL_Renderer *renderer;
-  SDL_Texture *framebuffer;
-  SDL_FRect target;
-  struct pw_controllers controllers;
+  SDL_FRect carttarget;
+  struct pw_framebuffer *fb;
+  // TODO: Hack until the backing buffer lives in WASM memory.
+  uint32_t fbbuf[PW_FB_WIDTH * PW_FB_HEIGHT];
+  struct pw_players *players;
+  struct pw_input *input;
   struct pw_carts *carts;
   struct pw_cart *cart;
   ssize_t cartidx;
@@ -68,17 +70,6 @@ struct pw_appstate {
   enum pw_scene scene;
   enum pw_scene scene2;
 };
-
-static SDL_Texture *init_pxtexture(SDL_Renderer *renderer, int w, int h) {
-  SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                           SDL_TEXTUREACCESS_STREAMING, w, h);
-  if (texture && !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST)) {
-    SDL_DestroyTexture(texture);
-    return NULL;
-  }
-
-  return texture;
-}
 
 static bool update_pxtexture_target(SDL_Texture *texture, SDL_FRect *target,
                                     int w, int h) {
@@ -100,34 +91,17 @@ static bool update_pxtexture_target(SDL_Texture *texture, SDL_FRect *target,
 
 static SDL_AppResult update_target_rect(struct pw_appstate *state, int w,
                                         int h) {
-  SDL_Texture *texture;
   switch (state->scene) {
   case PW_SCENE_CART_SELECTION:
-    texture = state->cart->png;
-    break;
-  case PW_SCENE_GAME:
-    texture = state->framebuffer;
+    if (!update_pxtexture_target(state->cart->png, &state->carttarget, w, h)) {
+      return failf("failed to update texture target");
+    }
     break;
   default:
-    return SDL_APP_CONTINUE;
-  }
-
-  if (!update_pxtexture_target(texture, &state->target, w, h)) {
-    return failf("failed to update texture target");
+    break;
   }
 
   return SDL_APP_CONTINUE;
-}
-
-static void blit_framebuffer(struct pw_appstate *state, uint32_t *fb) {
-  uint32_t r = (uint32_t)pw_controller_button(&state->controllers, 0) << 1;
-  uint32_t g = (uint32_t)pw_controller_button(&state->controllers, 1) << 9;
-  uint32_t px = r | g | 0xffff0000;
-  for (int x = 0; x < 128; x++) {
-    for (int y = 0; y < 128; y++) {
-      fb[x + y * 128] = px;
-    }
-  }
 }
 
 static void *wasm_malloc(unsigned int size) { return SDL_malloc((size_t)size); }
@@ -147,7 +121,7 @@ static SDL_AppResult scene_cart_selection_event(struct pw_appstate *state) {
     return SDL_APP_CONTINUE;
   }
 
-  uint8_t button = pw_controller_button(&state->controllers, 0);
+  uint8_t button = pw_input_btn(state->input, 0);
   if (button & PW_BUTTON_LEFT) {
     state->cartidx2 = SDL_max(0, state->cartidx2 - 1);
   }
@@ -176,7 +150,8 @@ static SDL_AppResult scene_cart_selection(struct pw_appstate *state) {
   }
 
   SDL_RenderClear(state->renderer);
-  SDL_RenderTexture(state->renderer, state->cart->png, NULL, &state->target);
+  SDL_RenderTexture(state->renderer, state->cart->png, NULL,
+                    &state->carttarget);
   SDL_RenderPresent(state->renderer);
 
   return SDL_APP_CONTINUE;
@@ -271,6 +246,9 @@ static SDL_AppResult scene_game_init(struct pw_appstate *state) {
 }
 
 static SDL_AppResult scene_game(struct pw_appstate *state) {
+  pw_fb_iterate(state->fb);
+  pw_input_iterate(state->input, state->fb);
+
   {
     uint32_t args[] = {state->mainfn};
     if (!wasm_runtime_call_wasm(state->exec, state->dyncall, 1, args)) {
@@ -286,18 +264,35 @@ static SDL_AppResult scene_game(struct pw_appstate *state) {
       return failf("audio mixing failed %d %d", args[0], args[1]);
     }
   }
-
-  void *fb;
-  int pitch;
-  if (!SDL_LockTexture(state->framebuffer, NULL, &fb, &pitch)) {
-    return failf("failed to lock framebuffer");
+  {
+    // TODO: pretend that our WASM is modifying some backing buffer.
+    uint32_t r = (uint32_t)pw_input_btn(state->input, 0) << 1;
+    uint32_t g = (uint32_t)pw_input_btn(state->input, 1) << 9;
+    uint32_t px = r | g | 0xff2f0000;
+    for (int x = 0; x < 128; x++) {
+      for (int y = 0; y < 128; y++) {
+        int i = x + y * 128;
+        if (x == state->input->mouse.pos.x && y == state->input->mouse.pos.y) {
+          state->fbbuf[i] = 0xff000000;
+          if (state->input->mouse.button & PW_MOUSE_BUTTON_LEFT) {
+            state->fbbuf[i] |= 0x0000ff;
+          }
+          if (state->input->mouse.button & PW_MOUSE_BUTTON_MIDDLE) {
+            state->fbbuf[i] |= 0x00ff00;
+          }
+          if (state->input->mouse.button & PW_MOUSE_BUTTON_RIGHT) {
+            state->fbbuf[i] |= 0xff0000;
+          }
+        } else {
+          state->fbbuf[i] = px;
+        }
+      }
+    }
   }
-  blit_framebuffer(state, (uint32_t *)fb);
-  SDL_UnlockTexture(state->framebuffer);
 
-  SDL_RenderClear(state->renderer);
-  SDL_RenderTexture(state->renderer, state->framebuffer, NULL, &state->target);
-  SDL_RenderPresent(state->renderer);
+  if (!pw_fb_flip(state->fb, state->fbbuf)) {
+    return SDL_APP_FAILURE;
+  }
 
   return SDL_APP_CONTINUE;
 }
@@ -361,13 +356,19 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return failf("failed to configure minimum window size");
   }
 
-  state->framebuffer = init_pxtexture(state->renderer, 128, 128);
-  if (!state->framebuffer) {
+  state->fb = pw_fb_init(state->renderer);
+  if (!state->fb) {
     return failf("failed to create framebuffer");
   }
 
-  if (!pw_controllers_init(&state->controllers)) {
+  state->players = pw_players_init();
+  if (!state->players) {
     return failf("failed to initialize player controllers");
+  }
+
+  state->input = pw_input_init();
+  if (!state->input) {
+    return failf("failed to initialize input state");
   }
 
   state->cart = pw_cart_init(state->renderer);
@@ -457,11 +458,11 @@ static SDL_AppResult HACK_gamepad_state(struct pw_appstate *state,
   // TODO(nlordell): Just a hack for now before we implement a keyboard
   // abstraction and split out the scenes.
 
-  enum pw_button *target = &state->controllers.players[0].button;
+  enum pw_button *player = &state->input->players[0];
   if (pressed) {
-    *target |= button;
+    *player |= button;
   } else {
-    *target &= ~button;
+    *player &= ~button;
   }
 
   if (state->scene != PW_SCENE_CART_SELECTION) {
@@ -510,10 +511,14 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
     return SDL_APP_SUCCESS;
   case SDL_EVENT_GAMEPAD_ADDED:
   case SDL_EVENT_GAMEPAD_REMOVED:
+    if (!pw_players_event(state->players, event)) {
+      return SDL_APP_FAILURE;
+    };
+    break;
   case SDL_EVENT_GAMEPAD_AXIS_MOTION:
   case SDL_EVENT_GAMEPAD_BUTTON_UP:
   case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-    if (!pw_controllers_update(&state->controllers, event)) {
+    if (!pw_input_event(state->input, state->players, event)) {
       return SDL_APP_FAILURE;
     };
     if (state->scene == PW_SCENE_CART_SELECTION) {
@@ -538,10 +543,11 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
     wasm_runtime_unload(state->module);
     wasm_runtime_destroy();
   }
-  pw_controllers_destroy(&state->controllers);
+  pw_fb_free(state->fb);
+  pw_players_free(state->players);
+  pw_input_free(state->input);
   pw_carts_free(state->carts);
   pw_cart_free(state->cart);
-  SDL_DestroyTexture(state->framebuffer);
   SDL_DestroyRenderer(state->renderer);
   SDL_DestroyWindow(state->window);
   SDL_free(state);

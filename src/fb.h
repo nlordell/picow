@@ -1,0 +1,52 @@
+#ifndef PW_FB_H
+#define PW_FB_H
+
+#include <SDL3/SDL_render.h>
+
+#define PW_FB_WIDTH 128
+#define PW_FB_HEIGHT 128
+
+/**
+ * A PICO-8 framebuffer.
+ */
+struct pw_framebuffer {
+  SDL_Texture *texture;
+  SDL_FRect target;
+};
+
+/**
+ * Framebuffer coordinates.
+ */
+struct pw_coordinates {
+  uint8_t x;
+  uint8_t y;
+};
+
+/**
+ * Allocates and initializes the PICO-8 framebuffer.
+ */
+struct pw_framebuffer *pw_fb_init(SDL_Renderer *renderer);
+
+/**
+ * Cleanup and free the PICO-8 framebuffer.
+ */
+void pw_fb_free(struct pw_framebuffer *fb);
+
+/**
+ * Handles SDL events to resize the framebuffer.
+ */
+bool pw_fb_iterate(struct pw_framebuffer *fb);
+
+/**
+ * Projects window coordinates
+ */
+bool pw_fb_coordinates(struct pw_framebuffer *fb, float wx, float wy,
+                       struct pw_coordinates *coords);
+
+/**
+ * Blits the pixel data to the framebuffer.
+ */
+bool pw_fb_flip(struct pw_framebuffer *fb,
+                uint32_t const pixels[PW_FB_WIDTH * PW_FB_HEIGHT]);
+
+#endif

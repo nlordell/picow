@@ -1,10 +1,12 @@
 #ifndef PW_INPUT_H
 #define PW_INPUT_H
 
-#include <SDL3/SDL_events.h>
-#include <SDL3/SDL_gamepad.h>
+#include "fb.h"
+#include "player.h"
 
-#define PW_PLAYERS_MAX 8
+#define PW_AXIS_THRESHOLD 9830
+#define PW_TRIGGER_THRESHOLD 16384
+#define PW_KEYBOARD_BUFFER_SIZE 256
 
 /**
  * PICO-8 controller buttons.
@@ -22,40 +24,101 @@ enum pw_button {
 };
 
 /**
- * A PICO-8 controller.
+ * A PICO-8 keyboard modifier.
  */
-struct pw_controller {
-  SDL_Gamepad *gamepad;
-  enum pw_button button;
+enum pw_keymod {
+  PW_KEYMOD_NONE = 0,
+  PW_KEYMOD_LSHIFT = 1 << 0,
+  PW_KEYMOD_RSHIFT = 1 << 1,
+  PW_KEYMOD_LCTRL = 1 << 6,
+  PW_KEYMOD_RCTRL = 1 << 7,
+  PW_KEYMOD_LALT = 1 << 8,
+  PW_KEYMOD_RALT = 1 << 9,
 };
 
 /**
- * PICO-8 controllers.
+ * A queue used for storing queued key events and text input.
  */
-struct pw_controllers {
-  struct pw_controller players[PW_PLAYERS_MAX];
+struct pw_keyboard_queue {
+  int16_t items[PW_KEYBOARD_BUFFER_SIZE];
+  size_t start;
+  size_t end;
 };
 
 /**
- * Initializes the controller state.
+ * The PICO-8 keyboard. This is used both for collecting keyboard events that
+ * are used by PICO-8 when no gamepads are connected, but also for buffering
+ * text for the `devkit` mode.
  */
-bool pw_controllers_init(struct pw_controllers *controllers);
+struct pw_keyboard {
+  enum pw_keymod mod;
+  struct pw_keyboard_queue scancodes;
+  struct pw_keyboard_queue text;
+};
 
 /**
- * Cleanup controller gamepad handles.
+ * A PICO-8 mouse button.
  */
-void pw_controllers_destroy(struct pw_controllers *controllers);
+enum pw_mouse_button {
+  PW_MOUSE_BUTTON_NONE = 0,
+  PW_MOUSE_BUTTON_LEFT = 1 << 0,
+  PW_MOUSE_BUTTON_MIDDLE = 1 << 1,
+  PW_MOUSE_BUTTON_RIGHT = 1 << 2,
+};
 
 /**
- * Handles an SDL gamepad events for controller input. Converts the SDL event
- * into a PICO-w controller update.
+ * The PICO-8 mouse state.
  */
-bool pw_controllers_update(struct pw_controllers *controllers,
-                           SDL_Event *event);
+struct pw_mouse {
+  enum pw_mouse_button button;
+  struct pw_coordinates pos;
+  int32_t xrel;
+  int32_t yrel;
+};
+
+/**
+ * PICO-8 input.
+ */
+struct pw_input {
+  enum pw_button players[PW_PLAYERS_MAX];
+  struct pw_keyboard keyboard;
+  struct pw_mouse mouse;
+};
+
+/**
+ * Allocates and initializes the PICO-8 input state.
+ */
+struct pw_input *pw_input_init(void);
+
+/**
+ * Cleanup and free the PICO-8 input state.
+ */
+void pw_input_free(struct pw_input *input);
+
+/**
+ * Handles an SDL events for PICO-8 input.
+ */
+bool pw_input_event(struct pw_input *input, struct pw_players *players,
+                    SDL_Event *event);
+
+/**
+ * Updates PICO-8 input state, once per frame.
+ */
+bool pw_input_iterate(struct pw_input *input, struct pw_framebuffer *fb);
 
 /**
  * Gets the button state for a player.
  */
-uint8_t pw_controller_button(struct pw_controllers *controllers, size_t player);
+enum pw_button pw_input_btn(struct pw_input *input, size_t player);
+
+/**
+ * Gets the current keyboard modifier state.
+ */
+enum pw_keymod pw_input_keymod(struct pw_input *input);
+
+/**
+ * Gets the current mouse button state.
+ */
+enum pw_mouse_button pw_input_mouse(struct pw_input *input);
 
 #endif

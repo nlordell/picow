@@ -59,6 +59,7 @@ static bool remove_gamepad(struct pw_players *players,
   }
 
   SDL_CloseGamepad(players->gamepads[i]);
+  players->gamepads[i] = NULL;
   SDL_LogDebug(0, "disconnected gamepad for player %zu", i + 1);
   return true;
 }
@@ -96,7 +97,8 @@ size_t pw_players_count(struct pw_players *players) {
 
 size_t pw_player_find(struct pw_players *players, SDL_JoystickID gamepad) {
   for (size_t i = 0; i < PW_PLAYERS_MAX; i++) {
-    if (SDL_GetGamepadID(players->gamepads[i]) == gamepad) {
+    if (players->gamepads[i] &&
+        SDL_GetGamepadID(players->gamepads[i]) == gamepad) {
       return i;
     }
   }

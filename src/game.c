@@ -1,3 +1,5 @@
+#include <math.h>
+
 #include <SDL3/SDL_log.h>
 
 #include "game.h"
@@ -52,9 +54,9 @@ struct pw_game *pw_game_init(SDL_Renderer *renderer) {
 
   struct RuntimeInitArgs init = {
       .mem_alloc_type = Alloc_With_Allocator,
-      .mem_alloc_option.allocator.malloc_func = &wasm_malloc,
-      .mem_alloc_option.allocator.realloc_func = &wasm_realloc,
-      .mem_alloc_option.allocator.free_func = &wasm_free,
+      .mem_alloc_option.allocator.malloc_func = (void *)wasm_malloc,
+      .mem_alloc_option.allocator.realloc_func = (void *)wasm_realloc,
+      .mem_alloc_option.allocator.free_func = (void *)wasm_free,
   };
   if (!wasm_runtime_full_init(&init)) {
     SDL_SetError("unspecified error initializing WebAssembly runtime");
@@ -78,10 +80,11 @@ struct pw_game *pw_game_init(SDL_Renderer *renderer) {
     goto error;
   }
 
-  struct NativeGlobal genv[] = {};
-  if (!wasm_runtime_link_globals(game->module, "env", genv,
-                                 SDL_arraysize(genv)) ||
-      !wasm_runtime_link_globals(game->module, "global", genv,
+  struct NativeGlobal genv[] = {
+      {"NaN", {WASM_F64, .of.f64 = NAN}},
+      {"Infinity", {WASM_F64, .of.f64 = INFINITY}},
+  };
+  if (!wasm_runtime_link_globals(game->module, "global", genv,
                                  SDL_arraysize(genv))) {
     SDL_SetError("unspecified error registiering host globals");
     goto error;
@@ -112,6 +115,9 @@ void pw_game_free(struct pw_game *game) {
     return;
   }
 
+  if (game->exec) {
+    wasm_runtime_destroy_exec_env(game->exec);
+  }
   if (game->instance) {
     wasm_runtime_deinstantiate(game->instance);
   }
@@ -123,6 +129,7 @@ void pw_game_free(struct pw_game *game) {
   }
   pw_input_free(game->input);
   pw_fb_free(game->fb);
+  SDL_free(game);
 }
 
 bool pw_game_start(struct pw_game *game, struct pw_multicart *cart) {
@@ -135,16 +142,23 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *cart) {
     return false;
   }
 
-  char err[1024];
-
   if (game->cart) {
     pw_multicart_free(game->cart);
   }
   game->cart = cart;
 
+  if (game->exec) {
+    wasm_runtime_destroy_exec_env(game->exec);
+  }
   if (game->instance) {
     wasm_runtime_deinstantiate(game->instance);
   }
+  game->instance = NULL;
+  game->exec = NULL;
+  game->dyncall = NULL;
+  game->mix = NULL;
+
+  char err[1024];
   game->instance =
       wasm_runtime_instantiate(game->module, 1024, 0, err, sizeof err);
   if (!game->instance) {
@@ -162,16 +176,16 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *cart) {
   wasm_function_inst_t mix =
       wasm_runtime_lookup_function(game->instance, "_mix_0");
   if (!ctor || !start || !stackalloc || !dyncall || !mix) {
-    return SDL_SetError("could not required exports");
+    return SDL_SetError("could not find required exports");
   }
 
-  wasm_exec_env_t exec = wasm_runtime_create_exec_env(game->instance, 1024);
-  if (exec == NULL) {
+  game->exec = wasm_runtime_create_exec_env(game->instance, 1024);
+  if (game->exec == NULL) {
     return SDL_SetError("failed to create execution environment");
   }
-  wasm_runtime_set_user_data(exec, game);
+  wasm_runtime_set_user_data(game->exec, game);
 
-  if (!wasm_runtime_call_wasm(exec, ctor, 0, NULL)) {
+  if (!wasm_runtime_call_wasm(game->exec, ctor, 0, NULL)) {
     return SDL_SetError("error calling main");
   }
 
@@ -179,7 +193,7 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *cart) {
   {
     char const value[] = "./pico8";
     uint32_t args[] = {(uint32_t)sizeof(value)};
-    if (!wasm_runtime_call_wasm(exec, stackalloc, 1, args)) {
+    if (!wasm_runtime_call_wasm(game->exec, stackalloc, 1, args)) {
       return SDL_SetError("error allocating argument 0");
     }
 
@@ -196,7 +210,7 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *cart) {
   {
     uint32_t const value[] = {arg0, 0};
     uint32_t args[] = {(uint32_t)sizeof(value)};
-    if (!wasm_runtime_call_wasm(exec, stackalloc, 1, args)) {
+    if (!wasm_runtime_call_wasm(game->exec, stackalloc, 1, args)) {
       return SDL_SetError("error allocating arguments array");
     }
 
@@ -212,7 +226,7 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *cart) {
   game->mainfn = 0;
   {
     uint32_t args[] = {1, argv};
-    if (!wasm_runtime_call_wasm(exec, start, 2, args)) {
+    if (!wasm_runtime_call_wasm(game->exec, start, 2, args)) {
       return SDL_SetError("error calling main");
     }
     if (args[0]) {
@@ -223,7 +237,6 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *cart) {
     return SDL_SetError("main loop function not set");
   }
 
-  game->exec = exec;
   game->dyncall = dyncall;
   game->mix = mix;
   return true;
@@ -240,7 +253,7 @@ bool pw_game_event(struct pw_game *game, struct pw_players *players,
 }
 
 bool pw_game_iterate(struct pw_game *game) {
-  if (!game) {
+  if (!game || !game->exec || !game->dyncall || !game->mix) {
     SDL_InvalidParamError("game");
     return false;
   }
@@ -260,7 +273,7 @@ bool pw_game_iterate(struct pw_game *game) {
       return SDL_SetError("error calling audio mixer");
     }
     if (!args[0]) {
-      return SDL_SetError("audio mixing failed %d %d", args[0], args[1]);
+      return SDL_SetError("audio mixing failed");
     }
   }
   {

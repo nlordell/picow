@@ -157,6 +157,7 @@ bool pw_menu_event(struct pw_menu *menu, SDL_Event *event) {
       next = saturating_add(next, 1);
       break;
     }
+    break;
   }
   menu->selection.next = SDL_min(next, menu->carts->count - 1);
 

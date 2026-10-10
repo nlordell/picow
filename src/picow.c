@@ -59,6 +59,9 @@ struct pw_appstate {
 
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   struct pw_appstate *state = SDL_calloc(1, sizeof *state);
+  if (!state) {
+    return SDL_APP_FAILURE;
+  }
   *appstate = state;
 
   if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
@@ -130,7 +133,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
   case SDL_EVENT_GAMEPAD_REMOVED:
     if (!pw_players_event(state->players, event)) {
       return failf("failed to player controller connection events");
-    };
+    }
     break;
   default:
     switch (state->scene) {
@@ -179,6 +182,10 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   struct pw_appstate *state = appstate;
   (void)result;
 
+  if (!state) {
+    goto bye;
+  }
+
   pw_players_free(state->players);
   pw_menu_free(state->menu);
   pw_game_free(state->game);
@@ -186,5 +193,6 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   SDL_DestroyWindow(state->window);
   SDL_free(state);
 
+bye:
   SDL_Log("bye");
 }

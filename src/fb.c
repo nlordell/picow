@@ -1,6 +1,7 @@
 #include "fb.h"
 
-struct pw_framebuffer *pw_fb_init(SDL_Renderer *renderer) {
+struct pw_framebuffer *pw_fb_init(SDL_Renderer *renderer,
+                                  enum pw_scale_mode mode) {
   if (!renderer) {
     SDL_InvalidParamError("renderer");
     return NULL;
@@ -14,7 +15,7 @@ struct pw_framebuffer *pw_fb_init(SDL_Renderer *renderer) {
   texture =
       SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888,
                         SDL_TEXTUREACCESS_STREAMING, PW_FB_WIDTH, PW_FB_HEIGHT);
-  if (!texture || !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST)) {
+  if (!texture) {
     goto error;
   }
 
@@ -23,6 +24,7 @@ struct pw_framebuffer *pw_fb_init(SDL_Renderer *renderer) {
     goto error;
   }
 
+  fb->mode = mode;
   fb->texture = texture;
   SDL_zero(fb->target);
   if (!pw_fb_iterate(fb)) {
@@ -57,37 +59,13 @@ bool pw_fb_iterate(struct pw_framebuffer *fb) {
     return false;
   }
 
-  SDL_Renderer *renderer = SDL_GetRendererFromTexture(fb->texture);
-  if (!renderer) {
-    return false;
-  }
-
-  int rw, rh;
-  if (!SDL_GetRenderOutputSize(renderer, &rw, &rh)) {
-    return false;
-  }
-
-  int scale = SDL_min(rw / PW_FB_WIDTH, rh / PW_FB_HEIGHT);
-  if (!scale) {
-    return false;
-  }
-
-  int w = scale * PW_FB_WIDTH;
-  int h = scale * PW_FB_HEIGHT;
-  int x = (rw - w) / 2;
-  int y = (rh - h) / 2;
-
-  fb->target.w = (float)w;
-  fb->target.h = (float)h;
-  fb->target.x = (float)x;
-  fb->target.y = (float)y;
-  return true;
+  return pw_scale(fb->mode, fb->texture, &fb->target);
 }
 
 static uint8_t project_component(float r, float start, float size,
                                  uint8_t dim) {
   float dimf = (float)dim;
-  float df = SDL_roundf(((r - start) * dimf) / size);
+  float df = SDL_floorf(((r - start) * dimf) / size);
   return (uint8_t)SDL_clamp(df, 0.0, (float)(dim - 1));
 }
 

@@ -3,7 +3,8 @@
 #include "input.h"
 #include "menu.h"
 
-struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts) {
+struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts,
+                             enum pw_scale_mode mode) {
   if (!renderer) {
     SDL_InvalidParamError("renderer");
     return NULL;
@@ -33,6 +34,17 @@ struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts) {
     SDL_LogWarn(0, "empty or missing carts directory");
   } else if (!pw_cart_load(&menu->carts->entries[0], menu->cart)) {
     goto error;
+  }
+
+  switch (mode) {
+  case PW_SCALE_MODE_STRETCH:
+    // Stretching the cart PNGs in the menu looks silly, so in case PICO-w is
+    // running in stretch mode, then use fill mode for the cart selection.
+    menu->mode = PW_SCALE_MODE_FILL;
+    break;
+  default:
+    menu->mode = mode;
+    break;
   }
 
   return menu;
@@ -164,29 +176,6 @@ bool pw_menu_event(struct pw_menu *menu, SDL_Event *event) {
   return true;
 }
 
-static bool center_rect(SDL_Renderer *renderer, SDL_FRect *target) {
-  int rw, rh;
-  if (!SDL_GetRenderOutputSize(renderer, &rw, &rh)) {
-    return false;
-  }
-
-  int scale = SDL_min(rw / PW_PNG_WIDTH, rh / PW_PNG_HEIGHT);
-  if (!scale) {
-    return false;
-  }
-
-  int w = scale * PW_PNG_WIDTH;
-  int h = scale * PW_PNG_HEIGHT;
-  int x = (rw - w) / 2;
-  int y = (rh - h) / 2;
-
-  target->w = (float)w;
-  target->h = (float)h;
-  target->x = (float)x;
-  target->y = (float)y;
-  return true;
-}
-
 bool pw_menu_iterate(struct pw_menu *menu, struct pw_multicart **cart) {
   if (!menu) {
     SDL_InvalidParamError("menu");
@@ -218,8 +207,12 @@ bool pw_menu_iterate(struct pw_menu *menu, struct pw_multicart **cart) {
 
   SDL_Texture *png = menu->cart->png;
   SDL_Renderer *renderer = SDL_GetRendererFromTexture(png);
+  if (!renderer) {
+    return false;
+  }
+
   SDL_FRect target;
-  if (!renderer || !center_rect(renderer, &target)) {
+  if (!pw_scale(menu->mode, png, &target)) {
     return false;
   }
 

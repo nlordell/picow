@@ -5,6 +5,7 @@
 #include <SDL3/SDL_render.h>
 
 #include "cart.h"
+#include "scale.h"
 
 /**
  * The cart selection menu state.
@@ -12,6 +13,7 @@
 struct pw_menu {
   struct pw_carts *carts;
   struct pw_cart *cart;
+  enum pw_scale_mode mode;
   struct {
     size_t current;
     size_t next;
@@ -22,7 +24,8 @@ struct pw_menu {
 /**
  * Allocates and initializes the cart selection menu state.
  */
-struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts);
+struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts,
+                             enum pw_scale_mode mode);
 
 /**
  * Frees the cart selection menu.

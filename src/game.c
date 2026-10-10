@@ -29,7 +29,7 @@ static void emrt_set_main_loop(wasm_exec_env_t exec, uint64_t *args) {
   (void)simulate_infinite_loop;
 }
 
-struct pw_game *pw_game_init(SDL_Renderer *renderer) {
+struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode) {
   if (!renderer) {
     SDL_InvalidParamError("renderer");
     return NULL;
@@ -42,7 +42,7 @@ struct pw_game *pw_game_init(SDL_Renderer *renderer) {
   }
   SDL_zerop(game);
 
-  game->fb = pw_fb_init(renderer);
+  game->fb = pw_fb_init(renderer, mode);
   if (!game->fb) {
     goto error;
   }

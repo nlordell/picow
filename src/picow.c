@@ -10,10 +10,12 @@
 #include "menu.h"
 #include "path.h"
 #include "player.h"
+#include "scale.h"
 
 static void usage(char const *name) {
-  printf("Usage: %s [-c <carts>] [-v[v[v]]]\n"
+  printf("Usage: %s [-c <carts>] [-S <mode>] [-v[v[v]]]\n"
          "  -c <carts>    Carts directory. Defaults to 'carts'.\n"
+         "  -S <mode>     Scale mode: 'pp' (default), 'fill' or 'stretch'.\n"
          "  -v[v[v]]      Increasingly verbose logging.\n",
          pw_basename(name));
 }
@@ -69,10 +71,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   }
 
   char *carts = "carts";
+  enum pw_scale_mode mode = PW_SCALE_MODE_PIXEL_PERFECT;
   SDL_LogPriority logp = SDL_GetLogPriority(0);
 
   int c;
-  while ((c = getopt(argc, argv, "hc:v")) != -1) {
+  while ((c = getopt(argc, argv, "hc:S:v")) != -1) {
     switch (c) {
     case 'h':
       usage(argv[0]);
@@ -80,10 +83,22 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     case 'c':
       carts = optarg;
       break;
+    case 'S':
+      if (!SDL_strcmp(optarg, "pp")) {
+        mode = PW_SCALE_MODE_PIXEL_PERFECT;
+      } else if (!SDL_strcmp(optarg, "fill")) {
+        mode = PW_SCALE_MODE_FILL;
+      } else if (!SDL_strcmp(optarg, "stretch")) {
+        mode = PW_SCALE_MODE_STRETCH;
+      } else {
+        fprintf(stderr, "ERROR: invalid scaling mode '%s'\n", optarg);
+        return SDL_APP_FAILURE;
+      }
+      break;
     case 'v':
       logp--;
       if (logp == SDL_LOG_PRIORITY_INVALID) {
-        fprintf(stderr, "ERROR: specified -v too many times\n"); // NOLINT
+        fprintf(stderr, "ERROR: specified -v too many times\n");
         return SDL_APP_FAILURE;
       }
       break;
@@ -109,12 +124,12 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return failf("failed to initialize player controllers");
   }
 
-  state->menu = pw_menu_init(state->renderer, carts);
+  state->menu = pw_menu_init(state->renderer, carts, mode);
   if (!state->menu) {
     return failf("failed to initialize cart selection state");
   }
 
-  state->game = pw_game_init(state->renderer);
+  state->game = pw_game_init(state->renderer, mode);
   if (!state->game) {
     return failf("failed to initialize PICO-8 game state");
   }

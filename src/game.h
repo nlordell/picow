@@ -10,6 +10,7 @@
 #include "fb.h"
 #include "input.h"
 #include "player.h"
+#include "scale.h"
 
 /**
  * Executing PICO-8 game state.
@@ -32,7 +33,7 @@ struct pw_game {
 /**
  * Allocates and initializes the game state.
  */
-struct pw_game *pw_game_init(SDL_Renderer *renderer);
+struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode);
 
 /**
  * Frees the game state.

@@ -3,6 +3,8 @@
 
 #include <SDL3/SDL_render.h>
 
+#include "scale.h"
+
 #define PW_FB_WIDTH 128
 #define PW_FB_HEIGHT 128
 
@@ -10,6 +12,7 @@
  * A PICO-8 framebuffer.
  */
 struct pw_framebuffer {
+  enum pw_scale_mode mode;
   SDL_Texture *texture;
   SDL_FRect target;
 };
@@ -25,7 +28,8 @@ struct pw_coordinates {
 /**
  * Allocates and initializes the PICO-8 framebuffer.
  */
-struct pw_framebuffer *pw_fb_init(SDL_Renderer *renderer);
+struct pw_framebuffer *pw_fb_init(SDL_Renderer *renderer,
+                                  enum pw_scale_mode mode);
 
 /**
  * Cleanup and free the PICO-8 framebuffer.

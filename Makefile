@@ -36,10 +36,8 @@ WAMR_CFLAGS := $(CFLAGS) -Wno-unused-parameter \
 WAMR_SRC    := $(shell find lib/wamr -name '*.c')
 WAMR_OBJ    := $(patsubst %.c,$(OUT)/%.o,$(WAMR_SRC))
 
-CARTS := $(patsubst %,%.png,$(wildcard carts/*.p8))
-
 .PHONY: all
-all: $(TARGET)/picow $(CARTS) ;
+all: $(TARGET)/picow ;
 
 $(TARGET)/picow: $(PICOW_OBJ) $(TARGET)/libwamr.a
 	@ echo "CC\t$@"
@@ -80,10 +78,10 @@ $(SYSTEM)/%.html $(SYSTEM)/%.js $(SYSTEM)/%.wasm: carts/%.p8
 	@ mkdir -p $(dir $@)
 	@ $(PICO8) $< -export "-w $(SYSTEM)/$*.html" >/dev/null
 
-$(SYSTEM)/%.p8.png: carts/%.p8.png
-	@ echo "CP\t$@"
+$(SYSTEM)/%.p8.png: carts/%.p8
+	@ echo "PICO8\t$@"
 	@ mkdir -p $(dir $@)
-	@ cp $< $@
+	@ $(PICO8) $< -export $@ >/dev/null
 
 $(SYSTEM)/stub/%.wasm: stub/%.wat
 	@ echo "WAT2WASM\t$@"
@@ -94,10 +92,6 @@ $(TOOLS)/%: tools/%.c
 	@ echo "CC\t$@"
 	@ mkdir -p $(dir $@)
 	@ $(HOSTCC) $(CFLAGS) $< -o $@
-
-carts/%.p8.png: carts/%.p8
-	@ echo "PICO8\t$@"
-	@ $(PICO8) $< -export $@ >/dev/null
 
 .PHONY: build/compile_commands.json
 build/compile_commands.json: $(TOOLS)/ccj
@@ -111,6 +105,6 @@ build/compile_commands.json: $(TOOLS)/ccj
 
 .PHONY: clean
 clean:
-	rm -rf $(CARTS) build/
+	rm -rf build/
 
 -include $(PICOW_OBJ:.o=.d) $(WAMR_OBJ:.o=.d)

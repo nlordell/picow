@@ -1,24 +1,12 @@
-#include <stdio.h>
-#include <unistd.h>
-
 #define SDL_MAIN_USE_CALLBACKS
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include "cart.h"
+#include "config.h"
 #include "game.h"
 #include "menu.h"
-#include "path.h"
 #include "player.h"
-#include "scale.h"
-
-static void usage(char const *name) {
-  printf("Usage: %s [-c <carts>] [-S <mode>] [-v[v[v]]]\n"
-         "  -c <carts>    Carts directory. Defaults to 'carts'.\n"
-         "  -S <mode>     Scale mode: 'pp' (default), 'fill' or 'stretch'.\n"
-         "  -v[v[v]]      Increasingly verbose logging.\n",
-         pw_basename(name));
-}
 
 static SDL_AppResult failf(char const *fmt, ...) {
   va_list ap;
@@ -53,6 +41,7 @@ enum pw_scene {
 struct pw_appstate {
   SDL_Window *window;
   SDL_Renderer *renderer;
+  struct pw_config *config;
   struct pw_players *players;
   struct pw_menu *menu;
   struct pw_game *game;
@@ -70,43 +59,17 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return failf("failed to initialize SDL");
   }
 
-  char *carts = "carts";
-  enum pw_scale_mode mode = PW_SCALE_MODE_PIXEL_PERFECT;
-  SDL_LogPriority logp = SDL_GetLogPriority(0);
-
-  int c;
-  while ((c = getopt(argc, argv, "hc:S:v")) != -1) {
-    switch (c) {
-    case 'h':
-      usage(argv[0]);
+  state->config = pw_config_load(argc, argv);
+  if (!state->config) {
+    if (SDL_GetError()) {
+      return failf("failed to load configuration");
+    } else {
       return SDL_APP_SUCCESS;
-    case 'c':
-      carts = optarg;
-      break;
-    case 'S':
-      if (!SDL_strcmp(optarg, "pp")) {
-        mode = PW_SCALE_MODE_PIXEL_PERFECT;
-      } else if (!SDL_strcmp(optarg, "fill")) {
-        mode = PW_SCALE_MODE_FILL;
-      } else if (!SDL_strcmp(optarg, "stretch")) {
-        mode = PW_SCALE_MODE_STRETCH;
-      } else {
-        fprintf(stderr, "ERROR: invalid scaling mode '%s'\n", optarg);
-        return SDL_APP_FAILURE;
-      }
-      break;
-    case 'v':
-      logp--;
-      if (logp == SDL_LOG_PRIORITY_INVALID) {
-        fprintf(stderr, "ERROR: specified -v too many times\n");
-        return SDL_APP_FAILURE;
-      }
-      break;
-    default:
-      return SDL_APP_FAILURE;
     }
   }
-  SDL_SetLogPriority(0, logp);
+
+  SDL_SetLogPriority(0, state->config->logp);
+  SDL_LogDebug(0, "using carts directory '%s'", state->config->carts);
 
   if (!SDL_CreateWindowAndRenderer("PICO-w", 512, 512,
                                    SDL_WINDOW_HIGH_PIXEL_DENSITY |
@@ -124,12 +87,13 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return failf("failed to initialize player controllers");
   }
 
-  state->menu = pw_menu_init(state->renderer, carts, mode);
+  state->menu =
+      pw_menu_init(state->renderer, state->config->carts, state->config->mode);
   if (!state->menu) {
     return failf("failed to initialize cart selection state");
   }
 
-  state->game = pw_game_init(state->renderer, mode);
+  state->game = pw_game_init(state->renderer, state->config->mode);
   if (!state->game) {
     return failf("failed to initialize PICO-8 game state");
   }
@@ -201,6 +165,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
     goto bye;
   }
 
+  pw_config_free(state->config);
   pw_players_free(state->players);
   pw_menu_free(state->menu);
   pw_game_free(state->game);

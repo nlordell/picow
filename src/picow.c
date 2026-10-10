@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <unistd.h>
 
 #define SDL_MAIN_USE_CALLBACKS
@@ -185,5 +186,5 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   SDL_DestroyWindow(state->window);
   SDL_free(state);
 
-  SDL_Log(0, "bye");
+  SDL_Log("bye");
 }

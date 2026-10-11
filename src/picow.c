@@ -61,8 +61,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
 
   state->config = pw_config_load(argc, argv);
   if (!state->config) {
-    if (SDL_GetError()) {
-      return failf("failed to load configuration");
+    char const *err = SDL_GetError();
+    if (err && *err) {
+      return SDL_APP_FAILURE;
     } else {
       return SDL_APP_SUCCESS;
     }

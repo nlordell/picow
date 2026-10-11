@@ -22,12 +22,10 @@ struct pw_game {
   wasm_module_t module;
   wasm_module_inst_t instance;
   wasm_exec_env_t exec;
+  wasm_function_inst_t malloc;
   wasm_function_inst_t dyncall;
   wasm_function_inst_t mix;
   int32_t mainfn;
-
-  // TODO: Hack until the backing buffer lives in WASM memory.
-  uint32_t fbbuf[PW_FB_WIDTH * PW_FB_HEIGHT];
 };
 
 /**

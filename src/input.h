@@ -121,6 +121,7 @@ enum pw_keymod pw_input_keymod(struct pw_input *input);
 /**
  * Gets the current mouse button state.
  */
-enum pw_mouse_button pw_input_mouse(struct pw_input *input);
+enum pw_mouse_button pw_input_mouse(struct pw_input *input,
+                                    struct pw_coordinates *pos);
 
 #endif

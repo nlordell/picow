@@ -315,11 +315,15 @@ enum pw_keymod pw_input_keymod(struct pw_input *input) {
   return input->keyboard.mod;
 }
 
-enum pw_mouse_button pw_input_mouse(struct pw_input *input) {
+enum pw_mouse_button pw_input_mouse(struct pw_input *input,
+                                    struct pw_coordinates *pos) {
   if (!input) {
     SDL_InvalidParamError("input");
     return PW_MOUSE_BUTTON_NONE;
   }
 
+  if (pos) {
+    SDL_memcpy(pos, &input->mouse.pos, sizeof(*pos));
+  }
   return input->mouse.button;
 }

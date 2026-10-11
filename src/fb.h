@@ -7,6 +7,7 @@
 
 #define PW_FB_WIDTH 128
 #define PW_FB_HEIGHT 128
+#define PW_FB_SIZE (128 * 128 * 4)
 
 /**
  * A PICO-8 framebuffer.
@@ -50,8 +51,7 @@ bool pw_fb_coordinates(struct pw_framebuffer *fb, float wx, float wy,
 /**
  * Blits the pixel data to the framebuffer.
  */
-bool pw_fb_blit(struct pw_framebuffer *fb,
-                uint32_t const pixels[PW_FB_WIDTH * PW_FB_HEIGHT]);
+bool pw_fb_blit(struct pw_framebuffer *fb, uint8_t const pixels[PW_FB_SIZE]);
 
 /**
  * Renders the the framebuffer.

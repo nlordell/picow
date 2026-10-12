@@ -1,4 +1,3 @@
-#include "SDL3/SDL_render.h"
 #define SDL_MAIN_USE_CALLBACKS
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -21,7 +20,7 @@ static SDL_AppResult failf(char const *fmt, ...) {
   }
 
   char const *err = SDL_GetError();
-  if (err) {
+  if (err && *err) {
     SDL_LogCritical(0, "%s: %s", msg, err);
   } else {
     SDL_LogCritical(0, "%s", msg);
@@ -84,7 +83,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return failf("failed to configure minimum window size");
   }
   if (!SDL_SetRenderVSync(state->renderer, 1)) {
-    return failf("failed to enable V-sync");
+    SDL_LogWarn(0, "failed to enable V-sync: %s", SDL_GetError());
   }
 
   state->players = pw_players_init();

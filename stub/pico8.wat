@@ -93,22 +93,22 @@
                 (i32.eq (local.get $x) (local.get $mx))
                 (i32.eq (local.get $y) (local.get $my)))
               (then
-                (local.set $color (i32.const 0x000000ff))
+                (local.set $color (i32.const 0xff000000))
                 (if (i32.and (local.get $buttons) (i32.const 1))
                   (then
                     (local.set $color
-                      (i32.or (local.get $color) (i32.const 0xff000000)))))
+                      (i32.or (local.get $color) (i32.const 0x000000ff)))))
                 (if (i32.and (local.get $buttons) (i32.const 2))
                   (then
                     (local.set $color
-                      (i32.or (local.get $color) (i32.const 0x00ff0000)))))
+                      (i32.or (local.get $color) (i32.const 0x0000ff00)))))
                 (if (i32.and (local.get $buttons) (i32.const 4))
                   (then
                     (local.set $color
-                      (i32.or (local.get $color) (i32.const 0x0000ff00)))))
+                      (i32.or (local.get $color) (i32.const 0x00ff0000)))))
               )
               (else
-                (local.set $color (i32.const 0x1d2b53ff))))
+                (local.set $color (i32.const 0xff532b1d))))
             (i32.store (local.get $addr) (local.get $color))
             (local.set $x (i32.add (local.get $x) (i32.const 1)))
             (br $x_loop)))

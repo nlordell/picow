@@ -7,7 +7,8 @@
 
 #define PW_FB_WIDTH 128
 #define PW_FB_HEIGHT 128
-#define PW_FB_SIZE (128 * 128 * 4)
+#define PW_FB_BYTES_PER_PIXEL 4
+#define PW_FB_SIZE (PW_FB_WIDTH * PW_FB_HEIGHT * PW_FB_BYTES_PER_PIXEL)
 
 /**
  * A PICO-8 framebuffer.

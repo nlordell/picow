@@ -10,10 +10,11 @@ struct pw_framebuffer *pw_fb_init(SDL_Renderer *renderer,
   SDL_Texture *texture = NULL;
   struct pw_framebuffer *fb = NULL;
 
-  // Note that we use a different pixel format here, this is to ensure we match
-  // the PICO-8 engine whose format is endian-dependant.
+  // Web Assembly guarantees little-endian semantics, so the pixel data we get
+  // will _always_ be RGBA in **byte** sequence. Use the appropriate single bit
+  // count format, which has a stable byte order regardless of our endianness.
   texture =
-      SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888,
+      SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
                         SDL_TEXTUREACCESS_STREAMING, PW_FB_WIDTH, PW_FB_HEIGHT);
   if (!texture) {
     goto error;
@@ -116,9 +117,9 @@ bool pw_fb_blit(struct pw_framebuffer *fb, uint8_t const pixels[PW_FB_SIZE]) {
     return false;
   }
 
-  bool ok = pitch == sizeof(uint32_t[PW_FB_WIDTH]);
+  bool ok = pitch == PW_FB_WIDTH * PW_FB_BYTES_PER_PIXEL;
   if (ok) {
-    SDL_memcpy(buffer, pixels, sizeof(uint32_t[PW_FB_WIDTH * PW_FB_HEIGHT]));
+    SDL_memcpy(buffer, pixels, PW_FB_SIZE);
   }
 
   SDL_UnlockTexture(fb->texture);

@@ -473,5 +473,7 @@ bool pw_game_iterate(struct pw_game *game) {
     }
   }
 
-  return pw_fb_render(game->fb);
+  return true;
 }
+
+bool pw_game_render(struct pw_game *game) { return pw_fb_render(game->fb); }

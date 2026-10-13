@@ -4,6 +4,7 @@
 
 #include "cart.h"
 #include "config.h"
+#include "debug.h"
 #include "game.h"
 #include "menu.h"
 #include "player.h"
@@ -15,7 +16,7 @@ static SDL_AppResult failf(char const *fmt, ...) {
   int n = SDL_vasprintf(&msg, fmt, ap);
   va_end(ap);
 
-  if (n <= 0) {
+  if (n < 0) {
     msg = "unspecified failure";
   }
 
@@ -26,7 +27,7 @@ static SDL_AppResult failf(char const *fmt, ...) {
     SDL_LogCritical(0, "%s", msg);
   }
 
-  if (n > 0) {
+  if (n >= 0) {
     SDL_free(msg);
   }
 
@@ -42,6 +43,7 @@ struct pw_appstate {
   SDL_Window *window;
   SDL_Renderer *renderer;
   struct pw_config *config;
+  struct pw_debug *debug;
   struct pw_players *players;
   struct pw_menu *menu;
   struct pw_game *game;
@@ -84,6 +86,13 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   }
   if (!SDL_SetRenderVSync(state->renderer, 1)) {
     SDL_LogWarn(0, "failed to enable V-sync: %s", SDL_GetError());
+  }
+
+  if (state->config->debug) {
+    state->debug = pw_debug_init(state->renderer);
+    if (!state->debug) {
+      return failf("failed to initialize debug state");
+    }
   }
 
   state->players = pw_players_init();
@@ -139,6 +148,10 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
 SDL_AppResult SDL_AppIterate(void *appstate) {
   struct pw_appstate *state = appstate;
 
+  if (state->debug && !pw_debug_iterate(state->debug)) {
+    return SDL_APP_FAILURE;
+  }
+
   if (state->scene == PW_SCENE_CART_SELECTION) {
     struct pw_multicart *cart;
     if (!pw_menu_iterate(state->menu, &cart)) {
@@ -158,18 +171,42 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     }
   }
 
+  bool ok = true;
+
+  ok = ok && SDL_RenderClear(state->renderer);
+  switch (state->scene) {
+  case PW_SCENE_CART_SELECTION:
+    ok = ok && pw_menu_render(state->menu);
+    break;
+  case PW_SCENE_GAME:
+    ok = ok && pw_game_render(state->game);
+    break;
+  }
+  if (state->debug) {
+    ok = ok && pw_debug_render(state->debug);
+  }
+  ok = ok && SDL_RenderPresent(state->renderer);
+
+  if (!ok) {
+    return SDL_APP_FAILURE;
+  }
   return SDL_APP_CONTINUE;
 }
 
 void SDL_AppQuit(void *appstate, SDL_AppResult result) {
-  struct pw_appstate *state = appstate;
-  (void)result;
+  if (result != SDL_APP_SUCCESS) {
+    SDL_LogCritical(0, "application error: %s", SDL_GetError());
+  }
 
+  struct pw_appstate *state = appstate;
   if (!state) {
     goto bye;
   }
 
   pw_config_free(state->config);
+  if (state->debug) {
+    pw_debug_free(state->debug);
+  }
   pw_players_free(state->players);
   pw_menu_free(state->menu);
   pw_game_free(state->game);

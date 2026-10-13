@@ -65,7 +65,8 @@ $(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c: $(TOOLS)/generate-sysroot \
                                          $(SYSTEM)/pico8.data.pod \
                                          $(SYSTEM)/pico8.wasm \
                                          $(SYSTEM)/stub/pico8.wasm \
-                                         $(SYSTEM)/unknown.p8.png
+                                         $(SYSTEM)/unknown.p8.png \
+                                         $(SYSTEM)/font.png
 	@ echo "TOOL\t$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c"
 	@ $< $(SYSTEM)
 
@@ -79,6 +80,11 @@ $(SYSTEM)/%.html $(SYSTEM)/%.js $(SYSTEM)/%.wasm: carts/%.p8
 	@ $(PICO8) $< -export "-w $(SYSTEM)/$*.html" >/dev/null
 
 $(SYSTEM)/%.p8.png: carts/%.p8
+	@ echo "PICO8\t$@"
+	@ mkdir -p $(dir $@)
+	@ $(PICO8) $< -export $@ >/dev/null
+
+$(SYSTEM)/%.png: carts/%.p8
 	@ echo "PICO8\t$@"
 	@ mkdir -p $(dir $@)
 	@ $(PICO8) $< -export $@ >/dev/null

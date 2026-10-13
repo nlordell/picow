@@ -137,7 +137,5 @@ bool pw_fb_render(struct pw_framebuffer *fb) {
     return false;
   }
 
-  return SDL_RenderClear(renderer) &&
-         SDL_RenderTexture(renderer, fb->texture, NULL, &fb->target) &&
-         SDL_RenderPresent(renderer);
+  return SDL_RenderTexture(renderer, fb->texture, NULL, &fb->target);
 }

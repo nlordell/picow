@@ -10,6 +10,7 @@
  * The configuration for PICO-w.
  */
 struct pw_config {
+  bool debug;
   char *carts;
   enum pw_scale_mode mode;
   SDL_LogPriority logp;

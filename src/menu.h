@@ -43,4 +43,9 @@ bool pw_menu_event(struct pw_menu *menu, SDL_Event *event);
  */
 bool pw_menu_iterate(struct pw_menu *menu, struct pw_multicart **cart);
 
+/**
+ * Renders the cart selection menu.
+ */
+bool pw_menu_render(struct pw_menu *menu);
+
 #endif

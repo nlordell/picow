@@ -54,4 +54,9 @@ bool pw_game_event(struct pw_game *game, struct pw_players *players,
  */
 bool pw_game_iterate(struct pw_game *game);
 
+/**
+ * Renders the game state.
+ */
+bool pw_game_render(struct pw_game *game);
+
 #endif

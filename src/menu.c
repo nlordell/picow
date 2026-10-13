@@ -205,6 +205,10 @@ bool pw_menu_iterate(struct pw_menu *menu, struct pw_multicart **cart) {
   }
   *cart = NULL;
 
+  return true;
+}
+
+bool pw_menu_render(struct pw_menu *menu) {
   SDL_Texture *png = menu->cart->png;
   SDL_Renderer *renderer = SDL_GetRendererFromTexture(png);
   if (!renderer) {
@@ -216,7 +220,5 @@ bool pw_menu_iterate(struct pw_menu *menu, struct pw_multicart **cart) {
     return false;
   }
 
-  return SDL_RenderClear(renderer) &&
-         SDL_RenderTexture(renderer, png, NULL, &target) &&
-         SDL_RenderPresent(renderer);
+  return SDL_RenderTexture(renderer, png, NULL, &target);
 }

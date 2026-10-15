@@ -1,6 +1,7 @@
 #include <math.h>
 
 #include <SDL3/SDL_log.h>
+#include <SDL3/SDL_timer.h>
 
 #include "game.h"
 #include "input.h"
@@ -58,12 +59,14 @@ static void emrt_set_video_mode(wasm_exec_env_t exec, uint64_t *args) {
   native_raw_get_arg(int32_t, bpp, args);
   native_raw_get_arg(int32_t, flags, args);
 
+  struct pw_game *game = wasm_runtime_get_user_data(exec);
+
   if (w != 128 || h != 128 || bpp != 32 || flags != 0) {
+    SDL_LogWarn(0, "invalid PICO-8 surface parameters");
+    game->error.set = true;
     native_raw_set_return(0);
     return;
   }
-
-  struct pw_game *game = wasm_runtime_get_user_data(exec);
 
   // We need to allocate 60 bytes for the surface structure, 44 bytes for the
   // pixel format, and `PW_FB_SIZE` bytes for the pixel data.
@@ -74,6 +77,7 @@ static void emrt_set_video_mode(wasm_exec_env_t exec, uint64_t *args) {
     uint32_t margs[] = {size};
     if (!wasm_runtime_call_wasm(exec, game->malloc, 1, margs) || !margs[0]) {
       SDL_LogWarn(0, "failed to allocate surface");
+      game->error.set = true;
       native_raw_set_return(0);
       return;
     }
@@ -82,6 +86,7 @@ static void emrt_set_video_mode(wasm_exec_env_t exec, uint64_t *args) {
     memory = emrt_memory(exec, surface, size);
     if (!memory) {
       SDL_LogWarn(0, "invalid surface allocation");
+      game->error.set = true;
       native_raw_set_return(0);
       return;
     }
@@ -140,8 +145,8 @@ static void emrt_set_video_mode(wasm_exec_env_t exec, uint64_t *args) {
 
 static void emrt_get_mouse_state(wasm_exec_env_t exec, uint64_t *args) {
   native_raw_return_type(int32_t, args);
-  native_raw_get_arg(int32_t, x, args);
-  native_raw_get_arg(int32_t, y, args);
+  native_raw_get_arg(uint32_t, x, args);
+  native_raw_get_arg(uint32_t, y, args);
 
   struct pw_game *game = wasm_runtime_get_user_data(exec);
 
@@ -166,10 +171,14 @@ static void emrt_get_mouse_state(wasm_exec_env_t exec, uint64_t *args) {
 
 static void emrt_lock_surface(wasm_exec_env_t exec, uint64_t *args) {
   native_raw_return_type(int32_t, args);
-  native_raw_get_arg(int32_t, surface, args);
+  native_raw_get_arg(uint32_t, surface, args);
+
+  struct pw_game *game = wasm_runtime_get_user_data(exec);
 
   uint8_t *memory = emrt_memory(exec, surface, 60);
   if (!memory) {
+    SDL_LogWarn(0, "invalid surface specified for locking");
+    game->error.set = true;
     native_raw_set_return(-1);
     return;
   }
@@ -183,12 +192,14 @@ static void emrt_lock_surface(wasm_exec_env_t exec, uint64_t *args) {
 }
 
 static void emrt_unlock_surface(wasm_exec_env_t exec, uint64_t *args) {
-  native_raw_get_arg(int32_t, surface, args);
+  native_raw_get_arg(uint32_t, surface, args);
 
   struct pw_game *game = wasm_runtime_get_user_data(exec);
 
   uint8_t *memory = emrt_memory(exec, surface, 60);
   if (!memory) {
+    SDL_LogWarn(0, "invalid surface specified for locking");
+    game->error.set = true;
     return;
   }
 
@@ -203,12 +214,111 @@ static void emrt_unlock_surface(wasm_exec_env_t exec, uint64_t *args) {
 
   uint8_t *buffer = emrt_memory(exec, pixels, PW_FB_SIZE);
   if (!buffer) {
+    SDL_LogWarn(0, "invalid surface pixel buffer");
+    game->error.set = true;
     return;
   }
 
   if (!pw_fb_blit(game->fb, buffer)) {
     SDL_LogWarn(0, "failed to blit surface to framebuffer: %s", SDL_GetError());
+    game->error.set = true;
   }
+}
+
+static uint32_t truncated_ticks() {
+  return (uint32_t)(SDL_GetTicks() & 0xffffffff);
+}
+
+static void emrt_get_ticks(wasm_exec_env_t exec, uint64_t *args) {
+  (void)exec;
+  native_raw_return_type(uint32_t, args);
+  native_raw_set_return(truncated_ticks());
+}
+
+static void emrt_get_error(wasm_exec_env_t exec, uint64_t *args) {
+  native_raw_return_type(uint32_t, args);
+
+  struct pw_game *game = wasm_runtime_get_user_data(exec);
+
+  uint32_t error = game->error.ptr;
+  if (!game->error.set) {
+    // Just point to the `\0` at the end of the error message, this avoids
+    // requiring a separate allocation for the cleared error.
+    error = game->error.ptr;
+  }
+
+  native_raw_set_return(error);
+}
+
+static void emrt_clear_error(wasm_exec_env_t exec, uint64_t *args) {
+  (void)args;
+  struct pw_game *game = wasm_runtime_get_user_data(exec);
+  game->error.set = false;
+}
+
+#define EMRT_KEYDOWN 0x300
+#define EMRT_KEYUP 0x301
+#define EMRT_MOUSEMOTION 0x400
+
+static void emrt_poll_event(wasm_exec_env_t exec, uint64_t *args) {
+  native_raw_return_type(int32_t, args);
+  native_raw_get_arg(uint32_t, event, args);
+
+  struct pw_game *game = wasm_runtime_get_user_data(exec);
+
+  bool remaining;
+  union pw_input_event input;
+  if (event) {
+    remaining = pw_input_poll(game->input, &input);
+  } else {
+    remaining = pw_input_poll(game->input, NULL);
+    goto exit;
+  }
+
+  uint8_t *memory = emrt_memory(exec, event, 36);
+  if (!memory) {
+    SDL_LogWarn(0, "invalid event address for polling");
+    game->error.set = true;
+    goto exit;
+  }
+
+  if (remaining) {
+    void *cursor = memory;
+
+    switch (input.type) {
+    case PW_INPUT_EVENT_KEY:
+      if (input.key.pressed) {
+        emrt_write(&cursor, uint32_t, EMRT_KEYDOWN);
+      } else {
+        emrt_write(&cursor, uint32_t, EMRT_KEYUP);
+      }
+      emrt_write(&cursor, uint32_t, 1); // windowID
+      emrt_write(&cursor, uint8_t, (uint8_t)input.key.pressed);
+      emrt_write(&cursor, uint8_t, (uint8_t)input.key.repeat);
+      emrt_write(&cursor, uint8_t, 0); // padding2
+      emrt_write(&cursor, uint8_t, 0); // padding3
+      emrt_write(&cursor, uint32_t, input.key.scancode);
+      emrt_write(&cursor, int32_t, input.key.keycode);
+      emrt_write(&cursor, uint16_t, (uint16_t)input.key.mod);
+      emrt_write(&cursor, uint16_t, 0); // keysym.(padding)
+      emrt_write(&cursor, uint32_t, 0); // keysym.unicode (deprecated)
+      break;
+    case PW_INPUT_EVENT_MOUSE:
+      emrt_write(&cursor, uint32_t, EMRT_MOUSEMOTION);
+      emrt_write(&cursor, uint32_t, truncated_ticks());
+      emrt_write(&cursor, uint32_t, 1); // windowID
+      emrt_write(&cursor, uint32_t, 1); // which
+      emrt_write(&cursor, uint32_t, (uint32_t)input.mouse.button);
+      emrt_write(&cursor, int32_t, input.mouse.x);
+      emrt_write(&cursor, int32_t, input.mouse.y);
+      emrt_write(&cursor, int32_t, input.mouse.xrel);
+      emrt_write(&cursor, int32_t, input.mouse.yrel);
+      break;
+    };
+  };
+
+exit:
+  native_raw_set_return((int32_t)remaining);
 }
 
 struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode) {
@@ -248,8 +358,12 @@ struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode) {
 
   struct NativeSymbol env[] = {
       {"_emscripten_set_main_loop", emrt_set_main_loop, "(iii)", NULL},
+      {"_SDL_ClearError", emrt_clear_error, "()", NULL},
+      {"_SDL_GetError", emrt_get_error, "()i", NULL},
       {"_SDL_GetMouseState", emrt_get_mouse_state, "(ii)i", NULL},
+      {"_SDL_GetTicks", emrt_get_ticks, "()i", NULL},
       {"_SDL_LockSurface", emrt_lock_surface, "(i)i", NULL},
+      {"_SDL_PollEvent", emrt_poll_event, "(i)i", NULL},
       {"_SDL_SetVideoMode", emrt_set_video_mode, "(iiii)i", NULL},
       {"_SDL_UnlockSurface", emrt_unlock_surface, "(i)", NULL},
   };
@@ -395,6 +509,24 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *cart) {
     char *target = emrt_memory(game->exec, arg0, sizeof(value));
     if (!target) {
       return SDL_SetError("invalid argument 0 address");
+    }
+
+    SDL_memcpy(target, value, sizeof(value));
+  }
+
+  {
+    char const value[] = "unspecified error";
+    uint32_t args[] = {(uint32_t)sizeof(value)};
+    if (!wasm_runtime_call_wasm(game->exec, malloc, 1, args)) {
+      return SDL_SetError("error allocating SDL error string: %s",
+                          wasm_runtime_get_exception(game->instance));
+    }
+
+    game->error.ptr = args[0];
+    game->error.len = sizeof(value) - 1;
+    char *target = emrt_memory(game->exec, game->error.ptr, game->error.len);
+    if (!target) {
+      return SDL_SetError("invalid SDL error string address");
     }
 
     SDL_memcpy(target, value, sizeof(value));

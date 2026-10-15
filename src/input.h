@@ -42,7 +42,7 @@ enum pw_keymod {
  * A queue used for storing queued key events and text input.
  */
 struct pw_keyboard_queue {
-  int16_t items[PW_KEYBOARD_BUFFER_SIZE];
+  int32_t items[PW_KEYBOARD_BUFFER_SIZE];
   size_t start;
   size_t end;
 };
@@ -76,6 +76,35 @@ struct pw_mouse {
   struct pw_coordinates pos;
   int32_t xrel;
   int32_t yrel;
+};
+
+/**
+ * A PICO-8 input event.
+ *
+ * This is only a subset of SDL events that the PICO-8 engine uses.
+ */
+union pw_input_event {
+  enum pw_input_event_type {
+    PW_INPUT_EVENT_KEY,
+    PW_INPUT_EVENT_MOUSE,
+  } type;
+
+  struct pw_input_event_key {
+    enum pw_input_event_type type;
+    bool pressed;
+    bool repeat;
+    uint32_t scancode;
+    uint32_t keycode;
+    enum pw_keymod mod;
+  } key;
+  struct pw_input_event_mouse {
+    enum pw_input_event_type type;
+    enum pw_mouse_button button;
+    int32_t x;
+    int32_t y;
+    int32_t xrel;
+    int32_t yrel;
+  } mouse;
 };
 
 /**
@@ -123,5 +152,10 @@ enum pw_keymod pw_input_keymod(struct pw_input *input);
  */
 enum pw_mouse_button pw_input_mouse(struct pw_input *input,
                                     struct pw_coordinates *pos);
+
+/**
+ * Polls for the next input event for the PICO-8 engine.
+ */
+bool pw_input_poll(struct pw_input *input, union pw_input_event *event);
 
 #endif

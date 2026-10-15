@@ -8,6 +8,8 @@
     (func $SDL_GetMouseState (param i32 i32) (result i32)))
   (import "env" "_SDL_LockSurface"
     (func $SDL_LockSurface (param i32) (result i32)))
+  (import "env" "_SDL_PollEvent"
+    (func $SDL_PollEvent (param i32) (result i32)))
   (import "env" "_SDL_UnlockSurface"
     (func $SDL_UnlockSurface (param i32)))
 
@@ -29,7 +31,11 @@
     (local.get $ret))
 
   (global $surface (mut i32) (i32.const 0))
-  (global $mouse (mut i32) (i32.const 0))
+  (global $event (mut i32) (i32.const 0))
+  (global $mouse_x (mut i32) (i32.const 0))
+  (global $mouse_y (mut i32) (i32.const 0))
+  (global $key_z (mut i32) (i32.const 0))
+  (global $key_x (mut i32) (i32.const 0))
 
   (func (export "_main") (param i32 i32) (result i32)
     (global.set $surface
@@ -38,8 +44,8 @@
         (i32.const 128)
         (i32.const 32)
         (i32.const 0)))
-    (global.set $mouse
-      (call $alloc (i32.const 8)))
+    (global.set $event
+      (call $alloc (i32.const 36)))
     (call $emscripten_set_main_loop
       (i32.const 1)
       (i32.const 0)
@@ -58,13 +64,53 @@
     (local $y i32)
     (local $addr i32)
     (local $color i32)
+    (local $bg i32)
+    (local $type i32)
+    (local $sym i32)
+
+    (block $poll_done
+      (loop $poll_loop
+        (br_if $poll_done
+          (i32.eqz (call $SDL_PollEvent (global.get $event))))
+        (local.set $type (i32.load (global.get $event)))
+        (if (i32.eq (local.get $type) (i32.const 0x400))
+          (then
+            (global.set $mouse_x
+              (i32.load (i32.add (global.get $event) (i32.const 20))))
+            (global.set $mouse_y
+              (i32.load (i32.add (global.get $event) (i32.const 24))))))
+        (if
+          (i32.or
+            (i32.eq (local.get $type) (i32.const 0x300))
+            (i32.eq (local.get $type) (i32.const 0x301)))
+          (then
+            (local.set $sym
+              (i32.load (i32.add (global.get $event) (i32.const 16))))
+            (if (i32.eq (local.get $sym) (i32.const 122))
+              (then
+                (global.set $key_z
+                  (i32.eq (local.get $type) (i32.const 0x300)))))
+            (if (i32.eq (local.get $sym) (i32.const 120))
+              (then
+                (global.set $key_x
+                  (i32.eq (local.get $type) (i32.const 0x300)))))))
+        (br $poll_loop)))
 
     (local.set $buttons
-      (call $SDL_GetMouseState
-        (global.get $mouse)
-        (i32.add (global.get $mouse) (i32.const 4))))
-    (local.set $mx (i32.load (global.get $mouse)))
-    (local.set $my (i32.load (i32.add (global.get $mouse) (i32.const 4))))
+      (call $SDL_GetMouseState (i32.const 0) (i32.const 0)))
+    (local.set $mx (global.get $mouse_x))
+    (local.set $my (global.get $mouse_y))
+
+    (local.set $bg (i32.const 0xff532b1d))
+    (if (global.get $key_z)
+      (then
+        (local.set $bg (i32.const 0xff53257e))))
+    (if (global.get $key_x)
+      (then
+        (local.set $bg (i32.const 0xff518700))))
+    (if (i32.and (global.get $key_z) (global.get $key_x))
+      (then
+        (local.set $bg (i32.const 0xff3652ab))))
 
     (drop
       (call $SDL_LockSurface (global.get $surface)))
@@ -108,7 +154,7 @@
                       (i32.or (local.get $color) (i32.const 0x00ff0000)))))
               )
               (else
-                (local.set $color (i32.const 0xff532b1d))))
+                (local.set $color (local.get $bg))))
             (i32.store (local.get $addr) (local.get $color))
             (local.set $x (i32.add (local.get $x) (i32.const 1)))
             (br $x_loop)))

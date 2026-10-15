@@ -26,6 +26,11 @@ struct pw_game {
   wasm_function_inst_t dyncall;
   wasm_function_inst_t mix;
   int32_t mainfn;
+  struct {
+    bool set;
+    uint32_t ptr;
+    uint32_t len;
+  } error;
 };
 
 /**

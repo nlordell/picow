@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 
 // We don't have `getopt` on all platforms (notably, it is not available on
@@ -16,6 +17,7 @@ static void usage(char const *name) {
   printf("Usage: %s [-c <carts>] [-d] [-S <mode>] [-v[v[v]]]\n"
          "  -c <carts>    Carts directory.\n"
          "  -d            Print additional debug statistics.\n"
+         "  -m <mb>       Memory to allocate for PICO-8 in MB.\n"
          "  -S <mode>     Scale mode: 'pp' (default), 'fill' or 'stretch'.\n"
          "  -v[v[v]]      Increasingly verbose logging.\n",
          pw_basename(name));
@@ -56,6 +58,24 @@ static bool parse_scale_mode(char const *s, enum pw_scale_mode *m) {
   }
 
   *m = (enum pw_scale_mode)v;
+  return true;
+}
+
+static bool parse_size(char const *s, size_t *m) {
+  errno = 0;
+  char *end = NULL;
+  long long v = SDL_strtoll(s, &end, 10);
+
+  if (end == s || *end != '\0') {
+    SDL_SetError("invalid digit %c", *end);
+    return false;
+  }
+  if (errno == ERANGE || v < 0 ||
+      (unsigned long long)v > (unsigned long long)SIZE_MAX) {
+    SDL_SetError("size out of range");
+  }
+
+  *m = (size_t)v;
   return true;
 }
 
@@ -140,6 +160,11 @@ static void parse_config_ini(struct pw_config *config) {
         SDL_LogWarn(0, "%s", SDL_GetError());
         SDL_ClearError();
       }
+    } else if (!SDL_strcmp(key, "memory")) {
+      if (!parse_size(value, &config->memory)) {
+        SDL_LogWarn(0, "%s", SDL_GetError());
+        SDL_ClearError();
+      }
     } else if (!SDL_strcmp(key, "verbosity")) {
       if (!parse_log_priority(value, &config->logp)) {
         SDL_LogWarn(0, "%s", SDL_GetError());
@@ -180,6 +205,7 @@ struct pw_config *pw_config_load(int argc, char **argv) {
     goto cleanup;
   }
   config->mode = PW_SCALE_MODE_PIXEL_PERFECT;
+  config->memory = 32;
   config->logp = SDL_GetLogPriority(0);
 
   // Read default values from the `config.ini` file before parsing command line
@@ -189,7 +215,7 @@ struct pw_config *pw_config_load(int argc, char **argv) {
 #if defined(_POSIX_VERSION)
   int c;
   optind = 1;
-  while ((c = getopt(argc, argv, ":hc:dS:v")) != -1) {
+  while ((c = getopt(argc, argv, ":hc:dm:S:v")) != -1) {
     switch (c) {
     case 'h':
       usage(name);
@@ -203,6 +229,11 @@ struct pw_config *pw_config_load(int argc, char **argv) {
       break;
     case 'd':
       config->debug = true;
+      break;
+    case 'm':
+      if (!parse_size(optarg, &config->memory)) {
+        goto cleanup;
+      }
       break;
     case 'S':
       if (!parse_scale_mode(optarg, &config->mode)) {

@@ -1,0 +1,142 @@
+#include <stdlib.h>
+
+#include <SDL3/SDL_endian.h>
+#include <SDL3/SDL_log.h>
+#include <SDL3/SDL_stdinc.h>
+
+#include "wasmrt.h"
+
+bool wasm_rt_is_initialized(void) {
+  // Our simplified Web Assembly runtime does not require initialization, so
+  // just always return `true`.
+  return true;
+}
+
+void wasm_rt_trap(enum wasm_rt_trap_t trap) {
+  (void)trap;
+  SDL_LogCritical(0, "trap!\n");
+  abort();
+}
+
+void wasm_rt_memory_check(struct wasm_rt_memory_t const *mem, uint32_t addr,
+                          uint32_t len) {
+  uint32_t end = addr + len;
+  if (UNLIKELY(!addr || end < addr || end >= mem->size)) {
+    wasm_rt_trap(WASM_RT_TRAP_OOB);
+  }
+}
+
+// For Wasm memory operations - `wasm2c` generates code on big-endian systems
+// where the memory is mirrored, this makes it so that storing integers is
+// just a `memcpy` without swapping byte order, but it means that we need to
+// store and load bytes backwards, and compute offsets from the end of the
+// allocated memory segment.
+
+void wasm_rt_memory_load(struct wasm_rt_memory_t const *mem, void *dst,
+                         uint32_t addr, uint32_t len) {
+  wasm_rt_memory_check(mem, addr, len);
+  wasm_rt_memory_load_unchecked(mem, dst, addr, len);
+}
+
+void wasm_rt_memory_load_unchecked(struct wasm_rt_memory_t const *mem,
+                                   void *dst, uint32_t addr, uint32_t len) {
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memcpy(dst, mem->data + addr, len);
+#else
+  uint8_t *bytes = dst;
+  for (uint32_t i = 0; i < len; i++) {
+    bytes[i] = mem->data[mem->size - addr - i - 1];
+  }
+#endif
+}
+
+uint32_t wasm_rt_memory_load32(struct wasm_rt_memory_t const *mem,
+                               uint32_t addr) {
+  wasm_rt_memory_check(mem, addr, sizeof(uint32_t));
+  return wasm_rt_memory_load32_unchecked(mem, addr);
+}
+
+uint32_t wasm_rt_memory_load32_unchecked(struct wasm_rt_memory_t const *mem,
+                                         uint32_t addr) {
+  uint32_t value;
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memcpy(&value, mem->data + addr, sizeof(value));
+#else
+  SDL_memcpy(&value, mem->data_end - addr - sizeof(value), sizeof(value));
+#endif
+  return value;
+}
+
+void wasm_rt_memory_store(struct wasm_rt_memory_t *mem, void const *src,
+                          uint32_t addr, uint32_t len) {
+  wasm_rt_memory_check(mem, addr, len);
+  wasm_rt_memory_store_unchecked(mem, src, addr, len);
+}
+
+void wasm_rt_memory_store_unchecked(struct wasm_rt_memory_t *mem,
+                                    void const *src, uint32_t addr,
+                                    uint32_t len) {
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memcpy(mem->data + addr, src, len);
+#else
+  uint8_t const *bytes = src;
+  for (uint32_t i = 0; i < len; i++) {
+    mem->data[mem->size - addr - i - 1] = bytes[i];
+  }
+#endif
+}
+
+void wasm_rt_memory_store8(struct wasm_rt_memory_t *mem, uint32_t addr,
+                           uint8_t value) {
+  wasm_rt_memory_check(mem, addr, sizeof(uint8_t));
+  wasm_rt_memory_store8_unchecked(mem, addr, value);
+}
+
+void wasm_rt_memory_store8_unchecked(struct wasm_rt_memory_t *mem,
+                                     uint32_t addr, uint8_t value) {
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  mem->data[addr] = value;
+#else
+  mem->data[size - addr - sizeof(value)] = value;
+#endif
+}
+
+void wasm_rt_memory_store16(struct wasm_rt_memory_t *mem, uint32_t addr,
+                            uint16_t value) {
+  wasm_rt_memory_check(mem, addr, sizeof(uint16_t));
+  wasm_rt_memory_store16_unchecked(mem, addr, value);
+}
+
+void wasm_rt_memory_store16_unchecked(struct wasm_rt_memory_t *mem,
+                                      uint32_t addr, uint16_t value) {
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memcpy(mem->data + addr, &value, sizeof(value));
+#else
+  SDL_memcpy(mem->data_end - addr - sizeof(value), &value, sizeof(value));
+#endif
+}
+
+void wasm_rt_memory_store32(struct wasm_rt_memory_t *mem, uint32_t addr,
+                            uint32_t value) {
+  wasm_rt_memory_check(mem, addr, sizeof(uint32_t));
+  wasm_rt_memory_store16_unchecked(mem, addr, value);
+}
+
+void wasm_rt_memory_store32_unchecked(struct wasm_rt_memory_t *mem,
+                                      uint32_t addr, uint32_t value) {
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memcpy(mem->data + addr, &value, sizeof(value));
+#else
+  SDL_memcpy(mem->data_end - addr - sizeof(value), &value, sizeof(value));
+#endif
+}
+
+void wasm_rt_memory_set(struct wasm_rt_memory_t *mem, uint32_t addr,
+                        uint32_t len, uint8_t value) {
+  wasm_rt_memory_check(mem, addr, len);
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memset(mem->data + addr, value, len);
+#else
+  SDL_memset(mem->data_end - addr - len, value, len);
+#endif
+}

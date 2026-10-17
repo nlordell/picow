@@ -50,9 +50,14 @@ bool pw_fb_coordinates(struct pw_framebuffer *fb, float wx, float wy,
                        struct pw_coordinates *coords);
 
 /**
- * Blits the pixel data to the framebuffer.
+ * Locks the framebuffer for writing.
  */
-bool pw_fb_blit(struct pw_framebuffer *fb, uint8_t const pixels[PW_FB_SIZE]);
+uint8_t *pw_fb_lock(struct pw_framebuffer *fb);
+
+/**
+ * Unlocks the framebuffer for writing.
+ */
+void pw_fb_unlock(struct pw_framebuffer *fb);
 
 /**
  * Renders the the framebuffer.

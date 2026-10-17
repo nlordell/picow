@@ -13,6 +13,7 @@ struct pw_config {
   bool debug;
   char *carts;
   enum pw_scale_mode mode;
+  size_t memory;
   SDL_LogPriority logp;
 };
 

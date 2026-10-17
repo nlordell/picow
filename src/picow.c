@@ -106,7 +106,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return failf("failed to initialize cart selection state");
   }
 
-  state->game = pw_game_init(state->renderer, state->config->mode);
+  state->game = pw_game_init(state->renderer, state->config->mode, state->config->memory);
   if (!state->game) {
     return failf("failed to initialize PICO-8 game state");
   }

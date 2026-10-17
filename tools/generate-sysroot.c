@@ -122,8 +122,6 @@ int main(int argc, char *argv[argc + 1]) {
     char const *file;
   } entries[] = {
       {"pico8_data_pod", "pico8.data.pod"},
-      {"pico8_wasm", "pico8.wasm"},
-      {"stub_pico8_wasm", "stub/pico8.wasm"},
       {"unknown_p8_png", "unknown.p8.png"},
       {"font_png", "font.png"},
   };

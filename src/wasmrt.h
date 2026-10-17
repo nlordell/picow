@@ -1,0 +1,233 @@
+#ifndef PW_WASMRT_H
+#define PW_WASMRT_H
+
+#include <SDL3/SDL_stdinc.h>
+
+#if SDL_HAS_BUILTIN(__builtin_expect)
+#define LIKELY(x) __builtin_expect(!!(x), 1)
+#define UNLIKELY(x) __builtin_expect(!!(x), 0)
+#else
+#define LIKELY(x) (x)
+#define UNLIKELY(x) (x)
+#endif
+#define WASM_RT_NO_RETURN SDL_NORETURN
+
+/**
+ * Use a simple and static configuration for the Web Assembly runtime required
+ * by `wasm2c` instead of using the one provided by `wabt`. This allows us a
+ * few things:
+ *
+ * - Use the same configuration everywhere, and not just enable extra features
+ *   on better supported targets (like `amd64`).
+ * - Allows us to back the implementation on SDL3 instead of the standard
+ *   library for more consistent behaviour.
+ *
+ * Besides, no platforms with these extra features supported, you are probably
+ * better off using PICO-8 directly anyway.
+ */
+
+#define WASM_RT_MEMCHECK_GUARD_PAGES 0
+#define WASM_RT_MEMCHECK_BOUNDS_CHECK 1
+#define WASM_RT_STACK_DEPTH_COUNT 0
+#define WASM_RT_USE_SEGUE 0
+
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+#define WABT_BIG_ENDIAN 0
+#else
+#define WABT_BIG_ENDIAN 1
+#endif
+
+/**
+ * A Web Assembly trap, only the ones used by the PICO-8 `.wasm` export.
+ */
+typedef enum wasm_rt_trap_t {
+  WASM_RT_TRAP_NONE,
+  WASM_RT_TRAP_OOB,
+  WASM_RT_TRAP_INT_OVERFLOW,
+  WASM_RT_TRAP_DIV_BY_ZERO,
+  WASM_RT_TRAP_INVALID_CONVERSION,
+  WASM_RT_TRAP_UNREACHABLE,
+  WASM_RT_TRAP_CALL_INDIRECT,
+} wasm_rt_trap_t;
+
+/**
+ * Web Assembly value types.
+ */
+typedef enum wasm_rt_type_t {
+  WASM_RT_I32,
+  WASM_RT_I64,
+  WASM_RT_F32,
+  WASM_RT_F64,
+} wasm_rt_type_t;
+
+/**
+ * A function pointer.
+ */
+typedef void (*wasm_rt_function_ptr_t)(void);
+
+/**
+ * Tail-call entry points, stubbed as PICO-8 was built without Web Assembly
+ * tail-call support.
+ */
+typedef struct wasm_rt_tailcallee_t {
+  void *_unused;
+} wasm_rt_tailcallee_t;
+
+/**
+ * A function type: a 32-byte signature hash.
+ */
+typedef const char *wasm_rt_func_type_t;
+
+/**
+ * A Web Assembly function reference.
+ */
+typedef struct wasm_rt_funcref_t {
+  wasm_rt_func_type_t func_type;
+  wasm_rt_function_ptr_t func;
+  wasm_rt_tailcallee_t func_tailcallee;
+  void *module_instance;
+} wasm_rt_funcref_t;
+
+/**
+ * A null-function reference.
+ */
+extern struct wasm_rt_funcref_t wasm_rt_funcref_null_value;
+
+/**
+ * A Web Assembly external reference.
+ */
+typedef struct wasm_rt_externref_t {
+  void *_unused;
+} wasm_rt_externref_t;
+
+/**
+ * A null-external reference.
+ */
+extern struct wasm_rt_externref_t wasm_rt_externref_null_value;
+
+/**
+ * Linear Web Assembly memory.
+ */
+typedef struct wasm_rt_memory_t {
+  uint8_t *data;
+  uint8_t *data_end;
+  uint64_t size;
+} wasm_rt_memory_t;
+
+/**
+ * A function reference table.
+ */
+typedef struct wasm_rt_funcref_table_t {
+  wasm_rt_funcref_t *data;
+  uint32_t size;
+} wasm_rt_funcref_table_t;
+
+/**
+ * An external reference table.
+ */
+typedef struct wasm_rt_externref_table_t {
+  wasm_rt_externref_t *data;
+  uint32_t size;
+} wasm_rt_externref_table_t;
+
+/**
+ * Returns whether Web Assembly runtime is initialized.
+ */
+bool wasm_rt_is_initialized(void);
+
+/**
+ * IT'S A TRAP!
+ */
+WASM_RT_NO_RETURN void wasm_rt_trap(wasm_rt_trap_t code);
+
+#define wasm_rt_memcpy SDL_memcpy
+#define wasm_rt_funcref_null_value                                             \
+  ((wasm_rt_funcref_t){NULL, NULL, {NULL}, NULL})
+#define wasm_rt_externref_null_value ((wasm_rt_externref_t){NULL})
+
+/**
+ * Checks whether or not memory `[addr, addr+len)` is a valid memory region.
+ */
+void wasm_rt_memory_check(struct wasm_rt_memory_t const *mem, uint32_t addr,
+                          uint32_t len);
+
+/**
+ * Loads bytes from memory.
+ */
+void wasm_rt_memory_load(struct wasm_rt_memory_t const *mem, void *dst,
+                         uint32_t addr, uint32_t len);
+
+/**
+ * Loads bytes from memory without bounds checking.
+ */
+void wasm_rt_memory_load_unchecked(struct wasm_rt_memory_t const *mem,
+                                   void *dst, uint32_t addr, uint32_t len);
+
+/**
+ * Loads a 32-bit word from memory.
+ */
+uint32_t wasm_rt_memory_load32(struct wasm_rt_memory_t const *mem,
+                               uint32_t addr);
+
+/**
+ * Loads a 32-bit word from memory without bounds checks.
+ */
+uint32_t wasm_rt_memory_load32_unchecked(struct wasm_rt_memory_t const *mem,
+                                         uint32_t addr);
+
+/**
+ * Stores bytes to memory.
+ */
+void wasm_rt_memory_store(struct wasm_rt_memory_t *mem, void const *src,
+                          uint32_t addr, uint32_t len);
+
+/**
+ * Stores bytes to memory without bounds checking.
+ */
+void wasm_rt_memory_store_unchecked(struct wasm_rt_memory_t *mem,
+                                    void const *src, uint32_t addr,
+                                    uint32_t len);
+
+/**
+ * Stores a 32-bit word to memory.
+ */
+void wasm_rt_memory_store8(struct wasm_rt_memory_t *mem, uint32_t addr,
+                           uint8_t value);
+
+/**
+ * Loads a 32-bit word from memory without bounds checks.
+ */
+void wasm_rt_memory_store8_unchecked(struct wasm_rt_memory_t *mem,
+                                     uint32_t addr, uint8_t value);
+
+/**
+ * Stores a 32-bit word to memory.
+ */
+void wasm_rt_memory_store16(struct wasm_rt_memory_t *mem, uint32_t addr,
+                            uint16_t value);
+
+/**
+ * Loads a 32-bit word from memory without bounds checks.
+ */
+void wasm_rt_memory_store16_unchecked(struct wasm_rt_memory_t *mem,
+                                      uint32_t addr, uint16_t value);
+
+/**
+ * Stores a 32-bit word to memory.
+ */
+void wasm_rt_memory_store32(struct wasm_rt_memory_t *mem, uint32_t addr,
+                            uint32_t value);
+
+/**
+ * Loads a 32-bit word from memory without bounds checks.
+ */
+void wasm_rt_memory_store32_unchecked(struct wasm_rt_memory_t *mem,
+                                      uint32_t addr, uint32_t value);
+
+/**
+ * Sets all bytes in a memory range to a value.
+ */
+void wasm_rt_memory_set(struct wasm_rt_memory_t *mem, uint32_t addr,
+                        uint32_t len, uint8_t value);
+
+#endif

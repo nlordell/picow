@@ -1,6 +1,8 @@
 #ifndef PW_WASMRT_H
 #define PW_WASMRT_H
 
+#include <setjmp.h>
+
 #include <SDL3/SDL_stdinc.h>
 
 #if SDL_HAS_BUILTIN(__builtin_expect)
@@ -131,6 +133,16 @@ typedef struct wasm_rt_externref_table_t {
 } wasm_rt_externref_table_t;
 
 /**
+ * A trap handling context.
+ *
+ * This is created by the caller for catching traps during wasm execution.
+ */
+typedef struct wasm_rt_trap_handler_t {
+  jmp_buf env;
+  volatile wasm_rt_trap_t code;
+} wasm_rt_trap_handler_t;
+
+/**
  * Returns whether Web Assembly runtime is initialized.
  */
 bool wasm_rt_is_initialized(void);
@@ -138,7 +150,31 @@ bool wasm_rt_is_initialized(void);
 /**
  * IT'S A TRAP!
  */
-WASM_RT_NO_RETURN void wasm_rt_trap(wasm_rt_trap_t code);
+WASM_RT_NO_RETURN void wasm_rt_trap(enum wasm_rt_trap_t code);
+
+/**
+ * Returns a string name for the trap.
+ */
+char const *wasm_rt_trap_str(enum wasm_rt_trap_t code);
+
+/**
+ * Registers a trap handler for a call, returning false if another handler is
+ * already registered.
+ */
+bool wasm_rt_trap_register(struct wasm_rt_trap_handler_t *handler);
+
+/**
+ * Unregisters the trap handler. Sets an error if no handler was registered.
+ */
+void wasm_rt_trap_unregister(void);
+
+/**
+ * Returns whether or not a call trapped.
+ *
+ * It is undefined behaviour to call this macro without first registering the
+ * trap handler.
+ */
+#define wasm_rt_trapped(h) setjmp((h)->env)
 
 #define wasm_rt_memcpy SDL_memcpy
 #define wasm_rt_funcref_null_value                                             \

@@ -1,6 +1,7 @@
 #include <stdlib.h>
 
 #include <SDL3/SDL_endian.h>
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_stdinc.h>
 
@@ -12,10 +13,64 @@ bool wasm_rt_is_initialized(void) {
   return true;
 }
 
-void wasm_rt_trap(enum wasm_rt_trap_t trap) {
-  (void)trap;
-  SDL_LogCritical(0, "trap!\n");
-  abort();
+static struct wasm_rt_trap_handler_t *wasm_rt_trap_handler = NULL;
+
+void wasm_rt_trap(enum wasm_rt_trap_t code) {
+  struct wasm_rt_trap_handler_t *handler = wasm_rt_trap_handler;
+  if (!handler) {
+    SDL_LogCritical(0, "trapped without registering a handler: %s",
+                    wasm_rt_trap_str(code));
+    abort();
+  }
+
+  if (!code) {
+    SDL_LogWarn(0, "attempted to trap without a code");
+    code = WASM_RT_TRAP_UNREACHABLE;
+  }
+
+  handler->code = code;
+  longjmp(handler->env, code);
+}
+
+char const *wasm_rt_trap_str(enum wasm_rt_trap_t code) {
+  switch (code) {
+  case WASM_RT_TRAP_OOB:
+    return "out-of-bounds memory access";
+  case WASM_RT_TRAP_INT_OVERFLOW:
+    return "arithmetic overflow";
+  case WASM_RT_TRAP_DIV_BY_ZERO:
+    return "division by zero";
+  case WASM_RT_TRAP_INVALID_CONVERSION:
+    return "invalid value conversion";
+  case WASM_RT_TRAP_UNREACHABLE:
+    return "unreachable";
+  case WASM_RT_TRAP_CALL_INDIRECT:
+    return "invalid indirect call";
+  default:
+    return "";
+  }
+}
+
+bool wasm_rt_trap_register(struct wasm_rt_trap_handler_t *handler) {
+  if (!handler) {
+    return SDL_InvalidParamError("handler");
+  }
+
+  if (wasm_rt_trap_handler) {
+    return SDL_SetError("Wasm runtime trap handler already set");
+  }
+
+  wasm_rt_trap_handler = handler;
+  wasm_rt_trap_handler->code = WASM_RT_TRAP_NONE;
+  return true;
+}
+
+void wasm_rt_trap_unregister(void) {
+  if (!wasm_rt_trap_handler) {
+    SDL_SetError("Wasm runtime trap handler not set");
+  }
+
+  wasm_rt_trap_handler = NULL;
 }
 
 void wasm_rt_memory_check(struct wasm_rt_memory_t const *mem, uint32_t addr,

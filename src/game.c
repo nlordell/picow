@@ -126,8 +126,20 @@ bool pw_game_iterate(struct pw_game *game) {
   pw_fb_iterate(game->fb);
   pw_input_iterate(game->input, game->fb);
 
+  struct wasm_rt_trap_handler_t handler;
+  if (!wasm_rt_trap_register(&handler)) {
+    return false;
+  }
+
+  if (wasm_rt_trapped(&handler)) {
+    return SDL_SetError("PICO-8 execution trapped: %s",
+                        wasm_rt_trap_str(handler.code));
+  }
+
   w2c_pico8_dynCall_v(&game->instance, game->env->main_loop);
   w2c_pico8_0x5Fmix_0(&game->instance, 42, 1337);
+
+  wasm_rt_trap_unregister();
 
   return true;
 }

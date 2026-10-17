@@ -93,7 +93,12 @@
             (if (i32.eq (local.get $sym) (i32.const 120))
               (then
                 (global.set $key_x
-                  (i32.eq (local.get $type) (i32.const 0x300)))))))
+                  (i32.eq (local.get $type) (i32.const 0x300)))))
+            (if
+              (i32.and
+                (i32.eq (local.get $sym) (i32.const 27))
+                (i32.eq (local.get $type) (i32.const 0x300)))
+              (then unreachable))))
         (br $poll_loop)))
 
     (local.set $buttons

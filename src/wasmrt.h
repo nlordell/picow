@@ -266,4 +266,10 @@ void wasm_rt_memory_store32_unchecked(struct wasm_rt_memory_t *mem,
 void wasm_rt_memory_set(struct wasm_rt_memory_t *mem, uint32_t addr,
                         uint32_t len, uint8_t value);
 
+/**
+ * Copies memory from one location to another, allowing overlap.
+ */
+void wasm_rt_memory_copy(struct wasm_rt_memory_t *mem, uint32_t dst,
+                         uint32_t src, uint32_t len);
+
 #endif

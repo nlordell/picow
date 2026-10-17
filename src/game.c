@@ -82,29 +82,37 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *carts) {
                          });
   wasm2c_pico8_instantiate(&game->instance, game->env, NULL);
 
-  uint32_t argv;
-  {
-    char const value[] = "./pico8";
-    uint32_t arg0 = w2c_pico8_stackAlloc(&game->instance, sizeof(value));
-    if (!arg0) {
-      return SDL_OutOfMemory();
-    }
-
-    wasm_rt_memory_store(&game->env->memory, value, arg0, sizeof(value));
-    argv = w2c_pico8_stackAlloc(&game->instance, 2 * sizeof(arg0));
-    if (!argv) {
-      return SDL_OutOfMemory();
-    }
-
-    wasm_rt_memory_store32(&game->env->memory, argv, arg0);
-    wasm_rt_memory_store32(&game->env->memory, argv + 4, 0);
+  struct wasm_rt_trap_handler_t handler;
+  if (!wasm_rt_trap_register(&handler)) {
+    return false;
   }
 
-  if (w2c_pico8_0x5Fmain(&game->instance, 1, argv)) {
+  if (wasm_rt_trapped(&handler)) {
+    return SDL_SetError("PICO-8 startup execution trapped: %s",
+                        wasm_rt_trap_str(handler.code));
+  }
+
+  w2c_pico8_0x5F_0x5Femscripten_environ_constructor(&game->instance);
+
+  char const progname[] = "./picow";
+  uint32_t arg0 = w2c_pico8_stackAlloc(&game->instance, sizeof(progname));
+  wasm_rt_memory_store(&game->env->memory, progname, arg0, sizeof(progname));
+  uint32_t argv = w2c_pico8_stackAlloc(&game->instance, 2 * sizeof(arg0));
+  wasm_rt_memory_store32(&game->env->memory, argv, arg0);
+  wasm_rt_memory_store32(&game->env->memory, argv + 4, 0);
+
+  uint32_t status = w2c_pico8_0x5Fmain(&game->instance, 1, argv);
+
+  wasm_rt_trap_unregister();
+
+  if (status) {
     return SDL_SetError("main returned exit code");
   }
+  if (!game->env->mainloop) {
+    return SDL_SetError("cannot continue without main loop set");
+  }
 
-  return game->env->main_loop;
+  return true;
 }
 
 bool pw_game_event(struct pw_game *game, struct pw_players *players,
@@ -132,11 +140,11 @@ bool pw_game_iterate(struct pw_game *game) {
   }
 
   if (wasm_rt_trapped(&handler)) {
-    return SDL_SetError("PICO-8 execution trapped: %s",
+    return SDL_SetError("PICO-8 iteration execution trapped: %s",
                         wasm_rt_trap_str(handler.code));
   }
 
-  w2c_pico8_dynCall_v(&game->instance, game->env->main_loop);
+  w2c_pico8_dynCall_v(&game->instance, game->env->mainloop);
   w2c_pico8_0x5Fmix_0(&game->instance, 42, 1337);
 
   wasm_rt_trap_unregister();

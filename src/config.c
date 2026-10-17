@@ -205,7 +205,7 @@ struct pw_config *pw_config_load(int argc, char **argv) {
     goto cleanup;
   }
   config->mode = PW_SCALE_MODE_PIXEL_PERFECT;
-  config->memory = 32;
+  config->memory = 128;
   config->logp = SDL_GetLogPriority(0);
 
   // Read default values from the `config.ini` file before parsing command line

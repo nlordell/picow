@@ -28,8 +28,13 @@ struct pw_env_ctx {
  */
 struct w2c_env {
   struct wasm_rt_memory_t memory;
+  struct wasm_rt_funcref_table_t table;
   struct pw_env_ctx context;
-  uint32_t main_loop;
+  uint32_t dynamictop;
+  uint32_t tablebase;
+  uint32_t mainloop;
+  uint32_t error;
+  uint32_t tempret;
 };
 
 /**

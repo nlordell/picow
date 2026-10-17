@@ -22,6 +22,7 @@ void wasm_rt_trap(enum wasm_rt_trap_t code) {
                     wasm_rt_trap_str(code));
     abort();
   }
+  wasm_rt_trap_handler = NULL;
 
   if (!code) {
     SDL_LogWarn(0, "attempted to trap without a code");
@@ -174,7 +175,7 @@ void wasm_rt_memory_store16_unchecked(struct wasm_rt_memory_t *mem,
 void wasm_rt_memory_store32(struct wasm_rt_memory_t *mem, uint32_t addr,
                             uint32_t value) {
   wasm_rt_memory_check(mem, addr, sizeof(uint32_t));
-  wasm_rt_memory_store16_unchecked(mem, addr, value);
+  wasm_rt_memory_store32_unchecked(mem, addr, value);
 }
 
 void wasm_rt_memory_store32_unchecked(struct wasm_rt_memory_t *mem,
@@ -193,5 +194,16 @@ void wasm_rt_memory_set(struct wasm_rt_memory_t *mem, uint32_t addr,
   SDL_memset(mem->data + addr, value, len);
 #else
   SDL_memset(mem->data_end - addr - len, value, len);
+#endif
+}
+
+void wasm_rt_memory_copy(struct wasm_rt_memory_t *mem, uint32_t dst,
+                         uint32_t src, uint32_t len) {
+  wasm_rt_memory_check(mem, dst, len);
+  wasm_rt_memory_check(mem, src, len);
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memmove(mem->data + dst, mem->data + src, len);
+#else
+  SDL_memmove(mem->data_end - dst - len, mem->data_end - src - len, len);
 #endif
 }

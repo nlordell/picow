@@ -80,7 +80,7 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *carts) {
                              .carts = game->carts,
                              .instance = &game->instance,
                          });
-  wasm2c_pico8_instantiate(&game->instance, game->env);
+  wasm2c_pico8_instantiate(&game->instance, game->env, NULL);
 
   uint32_t argv;
   {

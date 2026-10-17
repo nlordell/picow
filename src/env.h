@@ -33,6 +33,14 @@ struct w2c_env {
 };
 
 /**
+ * The Web Assembly host globals.
+ */
+struct w2c_global {
+  double infinity;
+  double nan;
+};
+
+/**
  * Allocates a new host environment with the specified Web Assembly memory size.
  */
 struct w2c_env *pw_env_init(size_t memory);

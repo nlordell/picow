@@ -6,8 +6,6 @@ HOSTCC ?= cc
 PICO8  ?= pico8
 WASM2C ?= wasm2c
 
-WAT2WASM ?= wat2wasm
-
 ARCH     ?= $(shell uname -m)
 CFLAGS   ?= -std=c99 -Wall -Wextra -O2 -MMD -Isrc -Ilib -I$(SYSTEM) \
             $(shell pkg-config sdl3 --cflags)
@@ -38,8 +36,7 @@ $(OUT)/system/%.o: $(SYSTEM)/%.c
 	@ mkdir -p $(dir $@)
 	@ $(CC) $(CFLAGS) -Wno-unused -Wno-unused-parameter -c $< -o $@
 
-$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c: $(SYSTEM)/stub/pico8.wasm \
-                                     $(SYSTEM)/pico8.wasm
+$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c: $(SYSTEM)/pico8.wasm
 	@ echo "WASM2C\t$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c"
 	@ $(WASM2C) $(W2CFLAGS) $< -o $(SYSTEM)/pico8.c
 	@ echo '#include "wasmrt.h"' > $(SYSTEM)/wasm-rt.h
@@ -69,11 +66,6 @@ $(SYSTEM)/%.png: carts/%.p8
 	@ echo "PICO8\t$@"
 	@ mkdir -p $(dir $@)
 	@ $(PICO8) $< -export $@ >/dev/null
-
-$(SYSTEM)/stub/%.wasm: stub/%.wat
-	@ echo "WAT2WASM\t$@"
-	@ mkdir -p $(dir $@)
-	@ $(WAT2WASM) $< -o $@
 
 $(TOOLS)/%: tools/%.c
 	@ echo "CC\t$@"

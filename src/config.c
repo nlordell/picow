@@ -67,12 +67,11 @@ static bool parse_size(char const *s, size_t *m) {
   long long v = SDL_strtoll(s, &end, 10);
 
   if (end == s || *end != '\0') {
-    SDL_SetError("invalid digit %c", *end);
-    return false;
+    return SDL_SetError("invalid digit %c", *end);
   }
   if (errno == ERANGE || v < 0 ||
       (unsigned long long)v > (unsigned long long)SIZE_MAX) {
-    SDL_SetError("size out of range");
+    return SDL_SetError("size out of range");
   }
 
   *m = (size_t)v;

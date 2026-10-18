@@ -195,10 +195,6 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 }
 
 void SDL_AppQuit(void *appstate, SDL_AppResult result) {
-  if (result != SDL_APP_SUCCESS) {
-    SDL_LogCritical(0, "application error: %s", SDL_GetError());
-  }
-
   struct pw_appstate *state = appstate;
   if (!state) {
     goto bye;
@@ -216,5 +212,9 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
   SDL_free(state);
 
 bye:
-  SDL_Log("bye");
+  if (result == SDL_APP_SUCCESS) {
+    SDL_Log("bye");
+  } else {
+    SDL_LogCritical(0, "application error");
+  }
 }

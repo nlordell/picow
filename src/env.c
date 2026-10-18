@@ -29,8 +29,10 @@
 #define ENV_PIXELFORMAT_ABGR8888 0x86762004
 
 struct w2c_env *pw_env_init(size_t memory) {
-  size_t pages = (memory << 20) / wasm2c_pico8_pagesize_env_memory;
-  if (pages < ENV_MIN_PAGES || pages > wasm2c_pico8_max_env_memory) {
+  size_t bytes = memory << 20;
+  size_t pages = bytes / wasm2c_pico8_pagesize_env_memory;
+  if (bytes < memory || pages < ENV_MIN_PAGES ||
+      pages > wasm2c_pico8_max_env_memory) {
     SDL_InvalidParamError("memory");
     return NULL;
   }
@@ -57,10 +59,10 @@ struct w2c_env *pw_env_init(size_t memory) {
   return env;
 
 error:
-  if (!env->memory.data) {
+  if (env->memory.data) {
     SDL_free(env->memory.data);
   }
-  if (!env->table.data) {
+  if (env->table.data) {
     SDL_free(env->table.data);
   }
   SDL_free(env);

@@ -53,6 +53,9 @@ void pw_game_free(struct pw_game *game) {
     return;
   }
 
+  if (game->carts) {
+    pw_multicart_free(game->carts);
+  }
   pw_input_free(game->input);
   pw_fb_free(game->fb);
   pw_env_free(game->env);

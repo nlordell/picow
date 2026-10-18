@@ -76,8 +76,10 @@ void wasm_rt_trap_unregister(void) {
 
 void wasm_rt_memory_check(struct wasm_rt_memory_t const *mem, uint32_t addr,
                           uint32_t len) {
+  // While memory address 0 is _technically_ allowed in Wasm, we reject it in
+  // our memory bounds checking, as nothing should ask us to write to it.
   uint32_t end = addr + len;
-  if (UNLIKELY(!addr || end < addr || end >= mem->size)) {
+  if (UNLIKELY(!addr || end < addr || end > mem->size)) {
     wasm_rt_trap(WASM_RT_TRAP_OOB);
   }
 }
@@ -153,7 +155,7 @@ void wasm_rt_memory_store8_unchecked(struct wasm_rt_memory_t *mem,
 #if SDL_BYTEORDER == SDL_LIL_ENDIAN
   mem->data[addr] = value;
 #else
-  mem->data[size - addr - sizeof(value)] = value;
+  mem->data[mem->size - addr - sizeof(value)] = value;
 #endif
 }
 

@@ -50,19 +50,28 @@ struct pw_carts {
 };
 
 /**
- * A loaded PICO-8 cart, both the cart PNG image as well as its ROM.
+ * A loaded PICO-8 PNG cart, with both a texture for rendring the cart PNG
+ * as well as its steganographically encoded ROM.
  */
-struct pw_cart {
-  SDL_Texture *png;
+struct pw_cart_png {
+  SDL_Texture *texture;
   uint8_t rom[PW_ROM_SIZE];
 };
 
 /**
- * A selected multi-cart group for running in PICO-8.
+ * A PICO-8 cart data.
  */
-struct pw_multicart {
-  struct pw_cart_entry entry;
+struct pw_cart {
+  char name[PW_NAME_MAX];
   uint8_t rom[PW_ROM_SIZE];
+};
+
+/**
+ * Embedded cart data for running in PICO-8.
+ */
+struct pw_cart_data {
+  size_t count;
+  struct pw_cart carts[];
 };
 
 /**
@@ -78,12 +87,12 @@ void pw_carts_free(struct pw_carts *carts);
 /**
  * Initializes an empty cart.
  */
-struct pw_cart *pw_cart_init(SDL_Renderer *renderer);
+struct pw_cart_png *pw_cart_png_init(SDL_Renderer *renderer);
 
 /**
  * Frees a cart and all of its resources.
  */
-void pw_cart_free(struct pw_cart *cart);
+void pw_cart_png_free(struct pw_cart_png *cart);
 
 /**
  * Loads the main cart from an entry.
@@ -91,26 +100,21 @@ void pw_cart_free(struct pw_cart *cart);
  * This will also decode and load the PNG to the cart `png` texture for use in
  * rendering.
  */
-bool pw_cart_load(struct pw_cart_entry *entry, struct pw_cart *cart);
+bool pw_cart_png_load(struct pw_cart_entry *entry, struct pw_cart_png *cart);
 
 /**
- * Initializes a multi-cart from a cart entry.
+ * Loads cart data from a cart entry. It always has at least one cart (the main
+ * cart PNG from the entry), with an additional entry for each sub-cart in the
+ * case of a multi-cart.
  *
- * Optionally specify a loaded cart to copy the initial ROM from.
+ * Optionally specify a loaded cart PNG to copy the initial ROM from.
  */
-struct pw_multicart *pw_multicart_init(struct pw_cart_entry *entry,
-                                       struct pw_cart *cart);
+struct pw_cart_data *pw_cart_data_load(struct pw_cart_entry *entry,
+                                       struct pw_cart_png *cart);
 
 /**
  * Frees a multi-cart and all of its resources.
  */
-void pw_multicart_free(struct pw_multicart *cart);
-
-/**
- * Loads a multi-cart ROM by name.
- *
- * The name is stripped of `#` and `.(p8|p8.png|p8.rom)` extensions.
- */
-bool pw_multicart_load(struct pw_multicart *cart, char const *name);
+void pw_cart_data_free(struct pw_cart_data *cart);
 
 #endif

@@ -154,12 +154,12 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
   }
 
   if (state->scene == PW_SCENE_CART_SELECTION) {
-    struct pw_multicart *cart;
-    if (!pw_menu_iterate(state->menu, &cart)) {
+    struct pw_cart_data *cartdat;
+    if (!pw_menu_iterate(state->menu, &cartdat)) {
       return failf("failed to update cart selection menu state");
     }
-    if (cart) {
-      if (!pw_game_start(state->game, cart)) {
+    if (cartdat) {
+      if (!pw_game_start(state->game, cartdat)) {
         return failf("failed to start selected cart");
       }
       state->scene = PW_SCENE_GAME;

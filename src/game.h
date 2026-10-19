@@ -20,7 +20,7 @@ struct pw_game {
   struct w2c_env *env;
   struct pw_framebuffer *fb;
   struct pw_input *input;
-  struct pw_multicart *carts;
+  struct pw_cart_data *cartdat;
 };
 
 /**
@@ -37,7 +37,7 @@ void pw_game_free(struct pw_game *game);
 /**
  * Starts a PICO-8 game.
  */
-bool pw_game_start(struct pw_game *game, struct pw_multicart *carts);
+bool pw_game_start(struct pw_game *game, struct pw_cart_data *cartdat);
 
 /**
  * Handles SDL events for game state.

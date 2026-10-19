@@ -16,7 +16,7 @@
 struct pw_env_ctx {
   struct pw_framebuffer *fb;
   struct pw_input *input;
-  struct pw_multicart *carts;
+  struct pw_cart_data *cartdat;
   struct w2c_pico8 *instance;
 };
 

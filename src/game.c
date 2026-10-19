@@ -53,8 +53,8 @@ void pw_game_free(struct pw_game *game) {
     return;
   }
 
-  if (game->carts) {
-    pw_multicart_free(game->carts);
+  if (game->cartdat) {
+    pw_cart_data_free(game->cartdat);
   }
   pw_input_free(game->input);
   pw_fb_free(game->fb);
@@ -62,25 +62,25 @@ void pw_game_free(struct pw_game *game) {
   SDL_free(game);
 }
 
-bool pw_game_start(struct pw_game *game, struct pw_multicart *carts) {
+bool pw_game_start(struct pw_game *game, struct pw_cart_data *cartdat) {
   if (!game) {
     SDL_InvalidParamError("game");
     return false;
   }
-  if (!carts) {
-    SDL_InvalidParamError("carts");
+  if (!cartdat) {
+    SDL_InvalidParamError("cartdat");
     return false;
   }
 
-  if (game->carts) {
-    pw_multicart_free(game->carts);
+  if (game->cartdat) {
+    pw_cart_data_free(game->cartdat);
   }
-  game->carts = carts;
+  game->cartdat = cartdat;
 
   pw_env_link(game->env, (struct pw_env_ctx){
                              .fb = game->fb,
                              .input = game->input,
-                             .carts = game->carts,
+                             .cartdat = game->cartdat,
                              .instance = &game->instance,
                          });
   wasm2c_pico8_instantiate(&game->instance, game->env, NULL);

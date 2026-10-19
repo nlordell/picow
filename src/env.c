@@ -572,20 +572,62 @@ void w2c_env_0x5Fabort(struct w2c_env *env) {
 
 uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
                                             uint32_t code) {
+  uint32_t i;
   switch (code) {
-  case 1:
+  case 0:
     // Whether or not there is embedded cart data. Since we _only_ run with
     // embedded cart data, this is always 1 (i.e. true).
     return 1;
+  case 1:
+    return (uint32_t)env->context.cartdat->count;
+  case 2:
+    if ((i = env->data.cartpos / PW_ROM_SIZE) < env->context.cartdat->count) {
+      uint32_t offset = env->data.cartpos++ % PW_ROM_SIZE;
+      return env->context.cartdat->carts[i].rom[offset];
+    } else {
+      return 0;
+    }
+  case 4:
+    if (env->data.cartname.index < env->context.cartdat->count &&
+        env->data.cartname.pos < PW_NAME_MAX) {
+      return env->context.cartdat->carts[env->data.cartname.index]
+          .rom[env->data.cartname.pos++];
+    } else {
+      return 0;
+    }
+  case 5:
+    // Browser history push state, no-op.
+    return 0;
   case 6:
     // Command setup, no-op for us.
+    return 0;
+  case 7:
+    env_unimplemented("ASM mountdir");
+  case 8:
+  case 9:
+    // URL contains `widget.php` or `pico-8.php` respectively, false for us.
     return 0;
   case 11:
     return env_swap32(&env->data.command, 0);
   case 12:
     return env_swap32(&env->data.commandp, 0);
+  case 13:
+    return env->data.btn = 0;
+  case 14:
+    if (env->data.btn < PW_PLAYERS_MAX) {
+      return pw_input_btn(env->context.input, env->data.btn++);
+    } else {
+      return 0;
+    }
+  case 15:
+    return pw_input_players(env->context.input);
   case 16:
     // On module load callback, no-op.
+    return 0;
+  case 19:
+  case 20:
+    // Used for writting drag and dropped PICO-8 carts. We do not support this
+    // as a PICO-8 player, so pretend like there are none.
     return 0;
   default:
     env_badasm("i", code);
@@ -597,6 +639,10 @@ uint32_t w2c_env_0x5Femscripten_asm_const_ii(struct w2c_env *env, uint32_t code,
   (void)env;
   (void)a;
   switch (code) {
+  case 3:
+    env->data.cartname.index = a;
+    env->data.cartname.pos = 0;
+    return 3;
   default:
     env_badasm("ii", code);
   }
@@ -618,12 +664,16 @@ uint32_t w2c_env_0x5Femscripten_asm_const_iiiii(struct w2c_env *env,
                                                 uint32_t code, uint32_t a,
                                                 uint32_t b, uint32_t c,
                                                 uint32_t d) {
-  (void)env;
-  (void)a;
-  (void)b;
   (void)c;
   (void)d;
+  char name[256] = {0};
   switch (code) {
+  case 17:
+    // PICO-8 can ask the browser to download a file for you - it looks like
+    // for supporting exports. We ignore them.
+    wasm_rt_memory_load(&env->memory, a, name, SDL_min(b, sizeof(name) - 1));
+    SDL_LogDebug(0, "ignoring attempt to download %s", name);
+    return 0;
   default:
     env_badasm("iiiii", code);
   }
@@ -642,6 +692,11 @@ uint32_t w2c_env_0x5Femscripten_asm_const_iiiiiii(struct w2c_env *env,
   (void)e;
   (void)f;
   switch (code) {
+  case 17:
+    // PICO-8 can show a an image popup. I am not sure what it is used for
+    // (maybe for downloading the .p8.png file?), but ignore it.
+    SDL_LogDebug(0, "ignoring attempt to show image popup");
+    return 0;
   default:
     env_badasm("iiiiiii", code);
   }
@@ -650,16 +705,20 @@ uint32_t w2c_env_0x5Femscripten_asm_const_iiiiiii(struct w2c_env *env,
 uint32_t w2c_env_0x5Femscripten_asm_const_iiiiiiiii(
     struct w2c_env *env, uint32_t code, uint32_t a, uint32_t b, uint32_t c,
     uint32_t d, uint32_t e, uint32_t f, uint32_t g, uint32_t h) {
-  (void)env;
   (void)a;
   (void)b;
   (void)c;
   (void)d;
   (void)e;
-  (void)f;
   (void)g;
-  (void)h;
   switch (code) {
+  case 10:
+    // Sync PICO-8 state, we only care about requesting pointer lock (so we
+    // can try to capture the mouse) or that shutdown is requested (so we can
+    // exit back to the cart selectio menu.
+    env->data.state.pointerlock = f;
+    env->data.state.shutdown = h;
+    return 0;
   default:
     env_badasm("iiiiiiiii", code);
   }
@@ -716,7 +775,7 @@ void w2c_env_0x5Fexit(struct w2c_env *env, uint32_t code) {
   // Simulate an exit by signaling that an exit was requested and then trap,
   // and handling this in the host.
   SDL_LogDebug(0, "exiting with code: %d", code);
-  env->data.exit = true;
+  env->data.state.shutdown = true;
   wasm_rt_trap(WASM_RT_TRAP_UNREACHABLE);
 }
 

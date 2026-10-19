@@ -127,7 +127,6 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
     if (!pw_players_event(state->players, event)) {
       return failf("failed to player controller connection events");
     }
-    break;
   default:
     switch (state->scene) {
     case PW_SCENE_CART_SELECTION:

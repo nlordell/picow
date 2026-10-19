@@ -21,6 +21,12 @@ void pw_input_free(struct pw_input *input) {
   SDL_free(input);
 }
 
+static bool handle_connection(struct pw_input *input,
+                              struct pw_players *players) {
+  input->nplayers = pw_players_count(players);
+  return players;
+}
+
 static void set_button(enum pw_button *player, enum pw_button button,
                        bool pressed) {
   if (pressed) {
@@ -228,6 +234,9 @@ bool pw_input_event(struct pw_input *input, struct pw_players *players,
   }
 
   switch (event->type) {
+  case SDL_EVENT_GAMEPAD_ADDED:
+  case SDL_EVENT_GAMEPAD_REMOVED:
+    return handle_connection(input, players);
   case SDL_EVENT_GAMEPAD_AXIS_MOTION:
     return handle_axis(input, players, &event->gaxis);
   case SDL_EVENT_GAMEPAD_BUTTON_UP:
@@ -335,6 +344,15 @@ bool pw_input_iterate(struct pw_input *input, struct pw_framebuffer *fb) {
 
   update_keymod(input);
   return update_mouse(input, fb);
+}
+
+size_t pw_input_players(struct pw_input *input) {
+  if (!input) {
+    SDL_InvalidParamError("input");
+    return 0;
+  }
+
+  return input->nplayers;
 }
 
 enum pw_button pw_input_btn(struct pw_input *input, size_t player) {

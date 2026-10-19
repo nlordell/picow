@@ -66,12 +66,10 @@ static bool remove_gamepad(struct pw_players *players,
 
 bool pw_players_event(struct pw_players *players, SDL_Event *event) {
   if (!players) {
-    SDL_InvalidParamError("players");
-    return false;
+    return SDL_InvalidParamError("players");
   }
   if (!event) {
-    SDL_InvalidParamError("event");
-    return false;
+    return SDL_InvalidParamError("event");
   }
 
   switch (event->type) {
@@ -85,6 +83,11 @@ bool pw_players_event(struct pw_players *players, SDL_Event *event) {
 }
 
 size_t pw_players_count(struct pw_players *players) {
+  if (!players) {
+    SDL_InvalidParamError("players");
+    return 0;
+  }
+
   size_t count = 0;
   for (size_t i = 0; i < PW_PLAYERS_MAX; i++) {
     if (players->gamepads[i]) {

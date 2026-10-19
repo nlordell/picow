@@ -111,6 +111,7 @@ union pw_input_event {
  * PICO-8 input.
  */
 struct pw_input {
+  size_t nplayers;
   enum pw_button players[PW_PLAYERS_MAX];
   struct pw_keyboard keyboard;
   struct pw_mouse mouse;
@@ -136,6 +137,11 @@ bool pw_input_event(struct pw_input *input, struct pw_players *players,
  * Updates PICO-8 input state, once per frame.
  */
 bool pw_input_iterate(struct pw_input *input, struct pw_framebuffer *fb);
+
+/**
+ * Gets the number of connected players.
+ */
+size_t pw_input_players(struct pw_input *input);
 
 /**
  * Gets the button state for a player.

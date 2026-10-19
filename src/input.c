@@ -244,7 +244,8 @@ bool pw_input_event(struct pw_input *input, struct pw_players *players,
 static uint32_t convert_scancode(SDL_Scancode scancode) {
   // Some of the scancodes have slightly different numbering.
   switch (scancode) {
-  // TODO: remap scancodes that are different in case we run into any issues.
+  // TODO(nlordell): remap scancodes that are different in case we run into
+  // any issues.
   default:
     return scancode;
   }

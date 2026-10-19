@@ -99,7 +99,7 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *carts) {
 
   char const progname[] = "./picow";
   uint32_t arg0 = w2c_pico8_stackAlloc(&game->instance, sizeof(progname));
-  wasm_rt_memory_store(&game->env->memory, progname, arg0, sizeof(progname));
+  wasm_rt_memory_store(&game->env->memory, arg0, progname, sizeof(progname));
   uint32_t argv = w2c_pico8_stackAlloc(&game->instance, 2 * sizeof(arg0));
   wasm_rt_memory_store32(&game->env->memory, argv, arg0);
   wasm_rt_memory_store32(&game->env->memory, argv + 4, 0);
@@ -111,7 +111,7 @@ bool pw_game_start(struct pw_game *game, struct pw_multicart *carts) {
   if (status) {
     return SDL_SetError("main returned exit code");
   }
-  if (!game->env->mainloop) {
+  if (!game->env->data.mainloop) {
     return SDL_SetError("cannot continue without main loop set");
   }
 
@@ -147,7 +147,7 @@ bool pw_game_iterate(struct pw_game *game) {
                         wasm_rt_trap_str(handler.code));
   }
 
-  w2c_pico8_dynCall_v(&game->instance, game->env->mainloop);
+  w2c_pico8_dynCall_v(&game->instance, game->env->data.mainloop);
   w2c_pico8_0x5Fmix_0(&game->instance, 42, 1337);
 
   wasm_rt_trap_unregister();

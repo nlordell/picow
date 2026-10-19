@@ -90,14 +90,14 @@ void wasm_rt_memory_check(struct wasm_rt_memory_t const *mem, uint32_t addr,
 // store and load bytes backwards, and compute offsets from the end of the
 // allocated memory segment.
 
-void wasm_rt_memory_load(struct wasm_rt_memory_t const *mem, void *dst,
-                         uint32_t addr, uint32_t len) {
+void wasm_rt_memory_load(struct wasm_rt_memory_t const *mem, uint32_t addr,
+                         void *dst, uint32_t len) {
   wasm_rt_memory_check(mem, addr, len);
-  wasm_rt_memory_load_unchecked(mem, dst, addr, len);
+  wasm_rt_memory_load_unchecked(mem, addr, dst, len);
 }
 
 void wasm_rt_memory_load_unchecked(struct wasm_rt_memory_t const *mem,
-                                   void *dst, uint32_t addr, uint32_t len) {
+                                   uint32_t addr, void *dst, uint32_t len) {
 #if SDL_BYTEORDER == SDL_LIL_ENDIAN
   SDL_memcpy(dst, mem->data + addr, len);
 #else
@@ -125,15 +125,14 @@ uint32_t wasm_rt_memory_load32_unchecked(struct wasm_rt_memory_t const *mem,
   return value;
 }
 
-void wasm_rt_memory_store(struct wasm_rt_memory_t *mem, void const *src,
-                          uint32_t addr, uint32_t len) {
+void wasm_rt_memory_store(struct wasm_rt_memory_t *mem, uint32_t addr,
+                          void const *src, uint32_t len) {
   wasm_rt_memory_check(mem, addr, len);
-  wasm_rt_memory_store_unchecked(mem, src, addr, len);
+  wasm_rt_memory_store_unchecked(mem, addr, src, len);
 }
 
-void wasm_rt_memory_store_unchecked(struct wasm_rt_memory_t *mem,
-                                    void const *src, uint32_t addr,
-                                    uint32_t len) {
+void wasm_rt_memory_store_unchecked(struct wasm_rt_memory_t *mem, uint32_t addr,
+                                    void const *src, uint32_t len) {
 #if SDL_BYTEORDER == SDL_LIL_ENDIAN
   SDL_memcpy(mem->data + addr, src, len);
 #else

@@ -5,7 +5,8 @@
 
 struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode,
                              size_t memory) {
-  if (!renderer) {
+  SDL_Window *window;
+  if (!renderer || !(window = SDL_GetRenderWindow(renderer))) {
     SDL_InvalidParamError("renderer");
     return NULL;
   }
@@ -25,7 +26,7 @@ struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode,
     goto error;
   }
 
-  game->input = pw_input_init();
+  game->input = pw_input_init(window);
   if (!game->input) {
     goto error;
   }
@@ -161,9 +162,19 @@ bool pw_game_iterate(struct pw_game *game) {
     goto shutdown;
   }
 
+  if (!pw_input_set_pointer_lock(game->input,
+                                 game->env->data.state.pointerlock)) {
+    SDL_LogWarn(0, "failed to lock pointer: %s", SDL_GetError());
+    game->env->data.state.pointerlock = pw_input_get_pointer_lock(game->input);
+  }
+
   return true;
 
 shutdown:
+  if (!pw_input_set_pointer_lock(game->input, false)) {
+    SDL_LogWarn(0, "failed to reset pointer lock: %s", SDL_GetError());
+  }
+
   // TODO(nlordell): cleanly transition back to cart selection menu.
   return false;
 }

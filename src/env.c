@@ -146,6 +146,14 @@ static uint32_t env_strndup(struct w2c_env *env, char const *s, uint32_t sz) {
   return ptr;
 }
 
+static uint32_t env_strload(struct w2c_env *env, uint32_t addr, uint32_t len,
+                            char *buf, uint32_t sz) {
+  len = SDL_min(len, sz - 1);
+  wasm_rt_memory_load(&env->memory, addr, buf, len);
+  buf[len + 1] = '\0';
+  return len;
+}
+
 static uint32_t env_ticks(void) {
   return (uint32_t)(SDL_GetTicks() & UINT32_MAX);
 }
@@ -572,7 +580,6 @@ void w2c_env_0x5Fabort(struct w2c_env *env) {
 
 uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
                                             uint32_t code) {
-  uint32_t i;
   switch (code) {
   case 0:
     // Whether or not there is embedded cart data. Since we _only_ run with
@@ -581,11 +588,16 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
   case 1:
     return (uint32_t)env->context.cartdat->count;
   case 2:
-    if ((i = env->data.cartpos / PW_ROM_SIZE) < env->context.cartdat->count) {
-      uint32_t offset = env->data.cartpos++ % PW_ROM_SIZE;
-      return env->context.cartdat->carts[i].rom[offset];
-    } else {
-      return 0;
+    // Gets a byte from the embedded ROM data, note that we need to convert
+    // the byte position to a cart index and offset within that cart.
+    {
+      uint32_t i = env->data.cartpos / PW_ROM_SIZE;
+      if (i < env->context.cartdat->count) {
+        uint32_t offset = env->data.cartpos++ % PW_ROM_SIZE;
+        return env->context.cartdat->carts[i].rom[offset];
+      } else {
+        return 0;
+      }
     }
   case 4:
     if (env->data.cartname.index < env->context.cartdat->count &&
@@ -629,6 +641,10 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
     // Used for writting drag and dropped PICO-8 carts. We do not support this
     // as a PICO-8 player, so pretend like there are none.
     return 0;
+  case 25:
+    // `FS.syncfs`: we need to implement a filesystem first, so lets just leave
+    // this unimplemented for now.
+    env_unimplemented("FS.syncfs");
   default:
     env_badasm("i", code);
   }
@@ -636,13 +652,26 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
 
 uint32_t w2c_env_0x5Femscripten_asm_const_ii(struct w2c_env *env, uint32_t code,
                                              uint32_t a) {
-  (void)env;
-  (void)a;
+
   switch (code) {
   case 3:
     env->data.cartname.index = a;
     env->data.cartname.pos = 0;
     return 3;
+  case 22:
+    // Allocate the hostname, just use "localhost". AFAICT, the parameter is
+    // always 0 and not used for anything.
+    {
+      char localhost[] = "localhost";
+      return env_strndup(env, localhost, sizeof(localhost));
+    }
+  case 24:
+    // GPIO, we implement it in case some cart uses the GPIO values as an
+    // extra place to store data, or communicate across carts.
+    if (a >= PW_ENV_GPIO_SIZE) {
+      return 0;
+    }
+    return (uint32_t)env->data.gpio[a];
   default:
     env_badasm("ii", code);
   }
@@ -651,10 +680,22 @@ uint32_t w2c_env_0x5Femscripten_asm_const_ii(struct w2c_env *env, uint32_t code,
 uint32_t w2c_env_0x5Femscripten_asm_const_iii(struct w2c_env *env,
                                               uint32_t code, uint32_t a,
                                               uint32_t b) {
-  (void)env;
-  (void)a;
-  (void)b;
   switch (code) {
+  case 21:
+    // System messages, does not appear to be used.
+    {
+      char msg[256];
+      env_strload(env, a, b, msg, sizeof(msg));
+      SDL_LogDebug(0, "system message: %s", msg);
+      return 0;
+    }
+  case 23:
+    // GPIO, we implement it in case some cart uses the GPIO values as an
+    // extra place to store data, or communicate across carts.
+    if (a < PW_ENV_GPIO_SIZE) {
+      env->data.gpio[a] = (uint8_t)(b & 0xff);
+    }
+    return 0;
   default:
     env_badasm("iii", code);
   }
@@ -666,14 +707,16 @@ uint32_t w2c_env_0x5Femscripten_asm_const_iiiii(struct w2c_env *env,
                                                 uint32_t d) {
   (void)c;
   (void)d;
-  char name[256] = {0};
   switch (code) {
   case 17:
     // PICO-8 can ask the browser to download a file for you - it looks like
     // for supporting exports. We ignore them.
-    wasm_rt_memory_load(&env->memory, a, name, SDL_min(b, sizeof(name) - 1));
-    SDL_LogDebug(0, "ignoring attempt to download %s", name);
-    return 0;
+    {
+      char name[256];
+      env_strload(env, a, b, name, sizeof(name));
+      SDL_LogDebug(0, "ignoring attempt to download %s", name);
+      return 0;
+    }
   default:
     env_badasm("iiiii", code);
   }
@@ -714,7 +757,7 @@ uint32_t w2c_env_0x5Femscripten_asm_const_iiiiiiiii(
   switch (code) {
   case 10:
     // Sync PICO-8 state, we only care about requesting pointer lock (so we
-    // can try to capture the mouse) or that shutdown is requested (so we can
+    // can try to lock the pointer) or that shutdown is requested (so we can
     // exit back to the cart selectio menu.
     env->data.state.pointerlock = f;
     env->data.state.shutdown = h;

@@ -69,10 +69,19 @@ enum pw_mouse_button {
 };
 
 /**
+ * PICO-8 mouse wheel motion.
+ */
+struct pw_mouse_wheel {
+  int32_t dx;
+  int32_t dy;
+};
+
+/**
  * The PICO-8 mouse state.
  */
 struct pw_mouse {
   enum pw_mouse_button button;
+  struct pw_mouse_wheel wheel;
   struct pw_coordinates pos;
   int32_t xrel;
   int32_t yrel;
@@ -111,6 +120,7 @@ union pw_input_event {
  * PICO-8 input.
  */
 struct pw_input {
+  SDL_Window *window;
   size_t nplayers;
   enum pw_button players[PW_PLAYERS_MAX];
   struct pw_keyboard keyboard;
@@ -120,7 +130,7 @@ struct pw_input {
 /**
  * Allocates and initializes the PICO-8 input state.
  */
-struct pw_input *pw_input_init(void);
+struct pw_input *pw_input_init(SDL_Window *window);
 
 /**
  * Cleanup and free the PICO-8 input state.
@@ -160,8 +170,27 @@ enum pw_mouse_button pw_input_mouse(struct pw_input *input,
                                     struct pw_coordinates *pos);
 
 /**
+ * Gets the accumulated mouse wheel change, resetting the accumulator.
+ *
+ * Can specify `NULL` to ignore coordinate.
+ */
+void pw_input_wheel(struct pw_input *input, int32_t *dx, int32_t *dy);
+
+/**
  * Polls for the next input event for the PICO-8 engine.
  */
 bool pw_input_poll(struct pw_input *input, union pw_input_event *event);
+
+/**
+ * Sets the mouse pointer lock.
+ *
+ * Returns `false` in case of an error.
+ */
+bool pw_input_set_pointer_lock(struct pw_input *input, bool lock);
+
+/**
+ * Gets whether or not the pointer is currently locked.
+ */
+bool pw_input_get_pointer_lock(struct pw_input *input);
 
 #endif

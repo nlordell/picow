@@ -121,9 +121,9 @@ int main(int argc, char *argv[argc + 1]) {
     char const *name;
     char const *file;
   } entries[] = {
-      {"pico8_data_pod", "pico8.data.pod"},
-      {"unknown_p8_png", "unknown.p8.png"},
-      {"font_png", "font.png"},
+      {"pw_sysroot_pico8_data_pod", "pico8.data.pod"},
+      {"pw_sysroot_unknown_p8_png", "unknown.p8.png"},
+      {"pw_sysroot_font_png", "font.png"},
   };
   for (size_t i = 0; i < sizeof entries / sizeof entries[0]; i++) {
     char file[PW_PATH_MAX];

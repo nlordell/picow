@@ -190,8 +190,9 @@ struct pw_cart_png *pw_cart_png_init(SDL_Renderer *renderer) {
     goto error;
   }
 
-  union pw_png_pixel *image = pw_png_load(
-      unknown_p8_png.data, unknown_p8_png.size, PW_PNG_WIDTH, PW_PNG_HEIGHT);
+  union pw_png_pixel *image =
+      pw_png_load(pw_sysroot_unknown_p8_png.data,
+                  pw_sysroot_unknown_p8_png.size, PW_PNG_WIDTH, PW_PNG_HEIGHT);
   if (!image) {
     goto error;
   }

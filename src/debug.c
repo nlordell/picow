@@ -42,8 +42,8 @@ struct pw_debug *pw_debug_init(SDL_Renderer *renderer) {
   SDL_DestroyPalette(palette);
   palette = NULL;
 
-  image =
-      pw_png_load(font_png.data, font_png.size, PW_FONT_WIDTH, PW_FONT_HEIGHT);
+  image = pw_png_load(pw_sysroot_font_png.data, pw_sysroot_font_png.size,
+                      PW_FONT_WIDTH, PW_FONT_HEIGHT);
   if (!image) {
     goto error;
   }

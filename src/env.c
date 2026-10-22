@@ -588,7 +588,7 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
   case 1:
     return (uint32_t)env->context.cartdat->count;
   case 2:
-    // Gets a byte from the embedded ROM data, note that we need to convert
+    // Gets setta byte from the embedded ROM data, note that we need to convert
     // the byte position to a cart index and offset within that cart.
     {
       uint32_t i = env->data.cartpos / PW_ROM_SIZE;

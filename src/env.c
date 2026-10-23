@@ -7,7 +7,6 @@
 #include <SDL3/SDL_timer.h>
 
 #include "env.h"
-#include "pico8.h"
 
 // PICO-8 allocates a fix 128 Mb heap unconditinoally; but for some platforms,
 // that may be too much. Specify a lower bound, in 64Kb pages, for the memory
@@ -146,14 +145,6 @@ static uint32_t env_strndup(struct w2c_env *env, char const *s, uint32_t sz) {
   return ptr;
 }
 
-static uint32_t env_strload(struct w2c_env *env, uint32_t addr, uint32_t len,
-                            char *buf, uint32_t sz) {
-  len = SDL_min(len, sz - 1);
-  wasm_rt_memory_load(&env->memory, addr, buf, len);
-  buf[len + 1] = '\0';
-  return len;
-}
-
 static uint32_t env_ticks(void) {
   return (uint32_t)(SDL_GetTicks() & UINT32_MAX);
 }
@@ -242,8 +233,12 @@ static SDL_NORETURN void env_unimplemented(char const *name) {
 }
 
 static SDL_NORETURN void env_badasm(char const *i, uint32_t code) {
-  SDL_LogCritical(0, "unknown ASM (%s) code %x", i, code);
+  SDL_LogCritical(0, "unknown ASM (%s) code %d", i, code);
   env_abort();
+}
+
+static uint32_t env_varg(struct w2c_env *env, uint32_t ap, uint32_t index) {
+  return wasm_rt_memory_load32(&env->memory, ap + index * 4);
 }
 
 uint32_t *w2c_env_DYNAMICTOP_PTR(struct w2c_env *env) {
@@ -495,76 +490,162 @@ void w2c_env_0x5F_0x5FsetErrNo(struct w2c_env *env, uint32_t value) {
   wasm_rt_memory_store32(&env->memory, errno, value);
 }
 
-uint32_t w2c_env_0x5F_0x5Fsyscall140(struct w2c_env *env, uint32_t a,
-                                     uint32_t b) {
-  (void)env;
-  (void)a;
-  (void)b;
-  env_unimplemented("___syscall140");
+uint32_t w2c_env_0x5F_0x5Fsyscall140(struct w2c_env *env, uint32_t which,
+                                     uint32_t ap) {
+  (void)which;
+
+  int32_t fd = (int32_t)env_varg(env, ap, 0);
+  int64_t offset = (int64_t)((uint64_t)env_varg(env, ap, 1) << 32) |
+                   (int64_t)env_varg(env, ap, 2);
+  uint32_t result = env_varg(env, ap, 3);
+  uint32_t whence = env_varg(env, ap, 4);
+
+  int64_t pos;
+  if (!pw_fs_seek(env->context.userdat, fd, offset, whence, &pos)) {
+    SDL_LogDebug(0, "error seeking file: %s", SDL_GetError());
+    return -pw_fs_errno(env->context.userdat);
+  }
+
+  wasm_rt_memory_store64(&env->memory, result, pos);
+  return 0;
 }
 
-uint32_t w2c_env_0x5F_0x5Fsyscall145(struct w2c_env *env, uint32_t a,
-                                     uint32_t b) {
-  (void)env;
-  (void)a;
-  (void)b;
-  env_unimplemented("___syscall145");
+uint32_t w2c_env_0x5F_0x5Fsyscall145(struct w2c_env *env, uint32_t which,
+                                     uint32_t ap) {
+  (void)which;
+
+  int32_t fd = (int32_t)env_varg(env, ap, 0);
+  uint32_t iov = env_varg(env, ap, 1);
+  uint32_t iovcnt = env_varg(env, ap, 2);
+
+  // Validate that the total size to read would not overflow the result, which
+  // is treated as a _signed_ value (as negative values are used to indicate
+  // errors from the syscall).
+  uint64_t maxn = 0;
+  for (uint32_t i = 0; i < iovcnt; i++) {
+    uint32_t len = wasm_rt_memory_load32(&env->memory, iov + 8 * i + 4);
+    maxn += len;
+  }
+  if (maxn > INT32_MAX) {
+    return -PW_EINVAL;
+  }
+
+  uint32_t n = 0;
+  for (uint32_t i = 0; i < iovcnt; i++) {
+    uint32_t buffer = wasm_rt_memory_load32(&env->memory, iov + 8 * i);
+    uint32_t len = wasm_rt_memory_load32(&env->memory, iov + 8 * i + 4);
+    uint32_t size;
+    uint8_t const *contents = pw_fs_read(env->context.userdat, fd, len, &size);
+    if (!contents) {
+      return -pw_fs_errno(env->context.userdat);
+    }
+    wasm_rt_memory_store(&env->memory, buffer, contents, size);
+    n += size;
+  }
+
+  return n;
 }
 
-uint32_t w2c_env_0x5F_0x5Fsyscall146(struct w2c_env *env, uint32_t a,
-                                     uint32_t b) {
-  (void)env;
-  (void)a;
-  (void)b;
-  env_unimplemented("___syscall146");
+uint32_t w2c_env_0x5F_0x5Fsyscall146(struct w2c_env *env, uint32_t which,
+                                     uint32_t ap) {
+  (void)which;
+
+  int32_t fd = (int32_t)env_varg(env, ap, 0);
+  uint32_t iov = env_varg(env, ap, 1);
+  uint32_t iovcnt = env_varg(env, ap, 2);
+
+  // Validate that the total size to write will not overflow the result, which
+  // is treated as a _signed_ value (as negative values are used to indicate
+  // errors from the syscall).
+  uint64_t n = 0;
+  for (uint32_t i = 0; i < iovcnt; i++) {
+    uint32_t len = wasm_rt_memory_load32(&env->memory, iov + 8 * i + 4);
+    n += len;
+  }
+  if (n > INT32_MAX) {
+    return -PW_EINVAL;
+  }
+
+  for (uint32_t i = 0; i < iovcnt; i++) {
+    uint32_t buffer = wasm_rt_memory_load32(&env->memory, iov + 8 * i);
+    uint32_t len = wasm_rt_memory_load32(&env->memory, iov + 8 * i + 4);
+    uint8_t *contents = pw_fs_write(env->context.userdat, fd, len);
+    if (!contents) {
+      return -pw_fs_errno(env->context.userdat);
+    }
+    wasm_rt_memory_load(&env->memory, buffer, contents, len);
+  }
+
+  if (!pw_fs_flush(env->context.userdat, fd)) {
+    return -pw_fs_errno(env->context.userdat);
+  }
+
+  return (uint32_t)n;
 }
 
-uint32_t w2c_env_0x5F_0x5Fsyscall195(struct w2c_env *env, uint32_t a,
-                                     uint32_t b) {
+uint32_t w2c_env_0x5F_0x5Fsyscall195(struct w2c_env *env, uint32_t which,
+                                     uint32_t ap) {
   (void)env;
-  (void)a;
-  (void)b;
+  (void)which;
+  (void)ap;
   env_unimplemented("___syscall195");
 }
 
-uint32_t w2c_env_0x5F_0x5Fsyscall220(struct w2c_env *env, uint32_t a,
-                                     uint32_t b) {
+uint32_t w2c_env_0x5F_0x5Fsyscall220(struct w2c_env *env, uint32_t which,
+                                     uint32_t ap) {
   (void)env;
-  (void)a;
-  (void)b;
+  (void)which;
+  (void)ap;
   env_unimplemented("___syscall220");
 }
 
-uint32_t w2c_env_0x5F_0x5Fsyscall221(struct w2c_env *env, uint32_t a,
-                                     uint32_t b) {
+uint32_t w2c_env_0x5F_0x5Fsyscall221(struct w2c_env *env, uint32_t which,
+                                     uint32_t ap) {
   (void)env;
-  (void)a;
-  (void)b;
+  (void)which;
+  (void)ap;
   env_unimplemented("___syscall221");
 }
 
-uint32_t w2c_env_0x5F_0x5Fsyscall5(struct w2c_env *env, uint32_t a,
-                                   uint32_t b) {
-  (void)env;
-  (void)a;
-  (void)b;
-  env_unimplemented("___syscall5");
+uint32_t w2c_env_0x5F_0x5Fsyscall5(struct w2c_env *env, uint32_t which,
+                                   uint32_t ap) {
+  (void)which;
+
+  char path[256];
+  if (wasm_rt_memory_loada(&env->memory, env_varg(env, ap, 0), path,
+                           sizeof(path)) >= sizeof(path)) {
+    return -PW_EINVAL;
+  }
+  uint32_t flags = env_varg(env, ap, 1);
+
+  int32_t fd;
+  if (!pw_fs_open(env->context.userdat, path, flags, &fd)) {
+    return -pw_fs_errno(env->context.userdat);
+  }
+
+  return fd;
 }
 
-uint32_t w2c_env_0x5F_0x5Fsyscall54(struct w2c_env *env, uint32_t a,
-                                    uint32_t b) {
+uint32_t w2c_env_0x5F_0x5Fsyscall54(struct w2c_env *env, uint32_t which,
+                                    uint32_t ap) {
   (void)env;
-  (void)a;
-  (void)b;
-  env_unimplemented("___syscall54");
+  (void)which;
+  (void)ap;
+
+  // We don't implement ioctl for any of our file descriptors, so just
+  // always return "not a TTY", PICO-8 doesn't seem to mind.
+  return -PW_ENOTTY;
 };
 
-uint32_t w2c_env_0x5F_0x5Fsyscall6(struct w2c_env *env, uint32_t a,
-                                   uint32_t b) {
-  (void)env;
-  (void)a;
-  (void)b;
-  env_unimplemented("___syscall6");
+uint32_t w2c_env_0x5F_0x5Fsyscall6(struct w2c_env *env, uint32_t which,
+                                   uint32_t ap) {
+  (void)which;
+
+  int32_t fd = (int32_t)env_varg(env, ap, 0);
+  if (!pw_fs_close(env->context.userdat, fd)) {
+    return -pw_fs_errno(env->context.userdat);
+  }
+  return 0;
 }
 
 void w2c_env_0x5F_0x5Funlock(struct w2c_env *env, uint32_t ptr) {
@@ -614,7 +695,9 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
     // Command setup, no-op for us.
     return 0;
   case 7:
-    env_unimplemented("ASM mountdir");
+    // User file-system does not need to create directories, they are implicit,
+    // so just return success.
+    return 0;
   case 8:
   case 9:
     // URL contains `widget.php` or `pico-8.php` respectively, false for us.
@@ -642,9 +725,27 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
     // as a PICO-8 player, so pretend like there are none.
     return 0;
   case 25:
-    // `FS.syncfs`: we need to implement a filesystem first, so lets just leave
-    // this unimplemented for now.
-    env_unimplemented("FS.syncfs");
+    // Request a file-system sync, handle it at the end of the frame.
+    env->data.state.fssync = true;
+    return 0;
+  case 26:
+    // The file-system is always mounted, return true.
+    return 1;
+  case 27:
+    // Touch device detection, this seems to do a few things like reading mouse
+    // coordinates from `asm_const` and making a larger audio buffer (I guess
+    // because phones would run slower `requestAnimationFrame` callbacks?).
+    // TODO(nlordell): Add touch detection to `pw_input`.
+    return 0;
+  case 28:
+    // `document.hidden` - which has no meaning for us.
+    return 0;
+  case 29:
+  case 30:
+  case 31:
+    // All "listeners" are automatically installed in that we get them from SDL
+    // events without asking, making these a no-op.
+    return 0;
   default:
     env_badasm("i", code);
   }
@@ -682,10 +783,11 @@ uint32_t w2c_env_0x5Femscripten_asm_const_iii(struct w2c_env *env,
                                               uint32_t b) {
   switch (code) {
   case 21:
-    // System messages, does not appear to be used.
+    // System messages, does not appear to be used. Only print up to the
+    // first 255 characters of the message.
     {
       char msg[256];
-      env_strload(env, a, b, msg, sizeof(msg));
+      wasm_rt_memory_loada(&env->memory, a, msg, sizeof(msg));
       SDL_LogDebug(0, "system message: %s", msg);
       return 0;
     }
@@ -705,15 +807,17 @@ uint32_t w2c_env_0x5Femscripten_asm_const_iiiii(struct w2c_env *env,
                                                 uint32_t code, uint32_t a,
                                                 uint32_t b, uint32_t c,
                                                 uint32_t d) {
+  (void)b;
   (void)c;
   (void)d;
   switch (code) {
   case 17:
     // PICO-8 can ask the browser to download a file for you - it looks like
-    // for supporting exports. We ignore them.
+    // for supporting exports. We ignore them, but log them informationally;
+    // up to the first 255 characters of the name.
     {
       char name[256];
-      env_strload(env, a, b, name, sizeof(name));
+      wasm_rt_memory_loada(&env->memory, a, name, sizeof(name));
       SDL_LogDebug(0, "ignoring attempt to download %s", name);
       return 0;
     }

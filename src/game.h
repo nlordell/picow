@@ -21,6 +21,7 @@ struct pw_game {
   struct pw_framebuffer *fb;
   struct pw_input *input;
   struct pw_cart_data *cartdat;
+  struct pw_fs *userdat;
 };
 
 /**

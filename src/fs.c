@@ -87,9 +87,11 @@ struct pw_fs *pw_fs_init(char const *path) {
     return NULL;
   }
 
-  fs->path = SDL_strdup(path);
-  if (!fs->path) {
-    goto error;
+  if (path) {
+    fs->path = SDL_strdup(path);
+    if (!fs->path) {
+      goto error;
+    }
   }
 
   fs->root.entries = SDL_malloc(32 * sizeof(*fs->root.entries));
@@ -114,7 +116,9 @@ struct pw_fs *pw_fs_init(char const *path) {
     }
   }
 
-  tar = pw_tar_open(path, PW_TAR_OPEN_READ);
+  if (path) {
+    tar = pw_tar_open(path, PW_TAR_OPEN_READ);
+  }
   if (tar) {
     bool ok;
     for (;;) {
@@ -168,8 +172,10 @@ struct pw_fs *pw_fs_init(char const *path) {
     }
 
     pw_tar_free(tar);
-  } else {
+  } else if (path) {
     SDL_LogWarn(0, "could not open cart storage: %s", SDL_GetError());
+  } else {
+    SDL_LogDebug(0, "using in-memory cart storage");
   }
 
   fs->dev.in.r.type = PW_FS_NODE_STATIC;
@@ -219,13 +225,22 @@ void pw_fs_free(struct pw_fs *fs) {
   SDL_free(fs->dev.out.w.data);
   SDL_free(fs->dev.err.w.data);
 
-  SDL_free(fs->path);
+  if (fs->path) {
+    SDL_free(fs->path);
+  }
   SDL_free(fs);
 }
 
 bool pw_fs_sync(struct pw_fs *fs) {
   if (!fs) {
     return SDL_InvalidParamError("fs");
+  }
+
+  // Check if we are using disk-backed storage and if the virtual file-system
+  // is dirty and needs to be written.
+  if (!fs->path || !fs->dirty) {
+    fs->dirty = false;
+    return true;
   }
 
   struct pw_tar *tar = pw_tar_open(fs->path, PW_TAR_OPEN_WRITE);
@@ -248,13 +263,15 @@ bool pw_fs_sync(struct pw_fs *fs) {
       goto cleanup;
     }
   }
-  ok = pw_tar_write(tar, "", NULL, 0);
 
-cleanup:
-  if (!ok) {
-    SDL_LogWarn(0, "failed to persist user storage: %s", SDL_GetError());
+  // Write the "end-of-archive" block, marking the virtual file-system
+  // as no longer being dirty on success.
+  if (pw_tar_write(tar, "", NULL, 0)) {
+    fs->dirty = false;
+    ok = true;
   }
 
+cleanup:
   pw_tar_free(tar);
   return ok;
 }
@@ -436,7 +453,7 @@ close:
 }
 
 bool pw_fs_seek(struct pw_fs *fs, pw_fd fd, int64_t offset,
-                enum pw_fs_seek_whence whence) {
+                enum pw_fs_seek_whence whence, int64_t *newpos) {
   struct pw_fs_stream *s = get_stream(fs, fd);
   if (!s) {
     return false;
@@ -476,7 +493,19 @@ bool pw_fs_seek(struct pw_fs *fs, pw_fd fd, int64_t offset,
     pos -= (size_t)uoffset;
   }
 
+  // This is a little weird - but the final position needs to fit in
+  // a signed 64-bit value (even if we use unsigned `size_t` values
+  // internally). In practice, this should not matter.
+  if (pos > INT64_MAX) {
+    fs->err = PW_EOVERFLOW;
+    return SDL_SetError("seek overflows PICO-8 maximum position");
+  }
+
   s->pos = pos;
+  if (newpos) {
+    *newpos = (int64_t)pos;
+  }
+
   return true;
 }
 
@@ -621,7 +650,7 @@ bool pw_fs_flush(struct pw_fs *fs, pw_fd fd) {
     }
 
     b->data[i] = '\0';
-    SDL_Log("PICO-8 output: %s", b->data + offset);
+    SDL_Log("PICO-8> %s", b->data + offset);
     offset = i + 1;
   }
 

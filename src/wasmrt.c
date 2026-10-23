@@ -79,7 +79,7 @@ void wasm_rt_memory_check(struct wasm_rt_memory_t const *mem, uint32_t addr,
   // While memory address 0 is _technically_ allowed in Wasm, we reject it in
   // our memory bounds checking, as nothing should ask us to write to it.
   uint32_t end = addr + len;
-  if (UNLIKELY(!addr || end < addr || end > mem->size)) {
+  if (len && UNLIKELY(!addr || end < addr || end > mem->size)) {
     wasm_rt_trap(WASM_RT_TRAP_OOB);
   }
 }
@@ -123,6 +123,30 @@ uint32_t wasm_rt_memory_load32_unchecked(struct wasm_rt_memory_t const *mem,
   SDL_memcpy(&value, mem->data_end - addr - sizeof(value), sizeof(value));
 #endif
   return value;
+}
+
+size_t wasm_rt_memory_loada(struct wasm_rt_memory_t const *mem, uint32_t addr,
+                            char *buf, size_t sz) {
+  // This is overly pessimistic in case we try to load a string at the
+  // end of our memory region, but it is OK for now.
+  wasm_rt_memory_check(mem, addr, sz);
+  return wasm_rt_memory_loada_unchecked(mem, addr, buf, sz);
+}
+
+size_t wasm_rt_memory_loada_unchecked(struct wasm_rt_memory_t const *mem,
+                                      uint32_t addr, char *buf, size_t sz) {
+  for (size_t i = 0; i < sz; ++i) {
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+    buf[i] = (char)mem->data[addr + i];
+#else
+    buf[i] = (char)mem->data[mem->size - addr - i - 1];
+#endif
+    if (!buf[i]) {
+      return i;
+    }
+  }
+  buf[sz - 1] = '\0';
+  return sz;
 }
 
 void wasm_rt_memory_store(struct wasm_rt_memory_t *mem, uint32_t addr,
@@ -181,6 +205,21 @@ void wasm_rt_memory_store32(struct wasm_rt_memory_t *mem, uint32_t addr,
 
 void wasm_rt_memory_store32_unchecked(struct wasm_rt_memory_t *mem,
                                       uint32_t addr, uint32_t value) {
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memcpy(mem->data + addr, &value, sizeof(value));
+#else
+  SDL_memcpy(mem->data_end - addr - sizeof(value), &value, sizeof(value));
+#endif
+}
+
+void wasm_rt_memory_store64(struct wasm_rt_memory_t *mem, uint32_t addr,
+                            uint64_t value) {
+  wasm_rt_memory_check(mem, addr, sizeof(uint64_t));
+  wasm_rt_memory_store64_unchecked(mem, addr, value);
+}
+
+void wasm_rt_memory_store64_unchecked(struct wasm_rt_memory_t *mem,
+                                      uint32_t addr, uint64_t value) {
 #if SDL_BYTEORDER == SDL_LIL_ENDIAN
   SDL_memcpy(mem->data + addr, &value, sizeof(value));
 #else

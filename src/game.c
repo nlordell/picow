@@ -31,6 +31,11 @@ struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode,
     goto error;
   }
 
+  game->userdat = pw_fs_init(NULL);
+  if (!game->userdat) {
+    goto error;
+  }
+
   return game;
 
 error:
@@ -82,6 +87,7 @@ bool pw_game_start(struct pw_game *game, struct pw_cart_data *cartdat) {
                              .fb = game->fb,
                              .input = game->input,
                              .cartdat = game->cartdat,
+                             .userdat = game->userdat,
                              .instance = &game->instance,
                          });
   wasm2c_pico8_instantiate(&game->instance, game->env, NULL);
@@ -166,6 +172,13 @@ bool pw_game_iterate(struct pw_game *game) {
                                  game->env->data.state.pointerlock)) {
     SDL_LogWarn(0, "failed to lock pointer: %s", SDL_GetError());
     game->env->data.state.pointerlock = pw_input_get_pointer_lock(game->input);
+  }
+
+  if (game->env->data.state.fssync) {
+    game->env->data.state.fssync = false;
+    if (!pw_fs_sync(game->userdat)) {
+      SDL_LogWarn(0, "failed to persist user storage: %s", SDL_GetError());
+    }
   }
 
   return true;

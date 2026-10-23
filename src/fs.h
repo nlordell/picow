@@ -108,7 +108,7 @@ enum pw_fs_errno {
   PW_EEXIST = 17,
   PW_EINVAL = 22,
   PW_EMFILE = 24,
-  PW_ENOTTY = 24,
+  PW_ENOTTY = 25,
   PW_EFBIG = 27,
   PW_EOVERFLOW = 75,
 };

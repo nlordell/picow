@@ -48,6 +48,9 @@ error:
   if (game->input) {
     pw_input_free(game->input);
   }
+  if (game->userdat) {
+    pw_fs_free(game->userdat);
+  }
 
   SDL_free(game);
   return NULL;
@@ -65,6 +68,7 @@ void pw_game_free(struct pw_game *game) {
   pw_input_free(game->input);
   pw_fb_free(game->fb);
   pw_env_free(game->env);
+  pw_fs_free(game->userdat);
   SDL_free(game);
 }
 
@@ -83,13 +87,15 @@ bool pw_game_start(struct pw_game *game, struct pw_cart_data *cartdat) {
   }
   game->cartdat = cartdat;
 
-  pw_env_link(game->env, (struct pw_env_ctx){
-                             .fb = game->fb,
-                             .input = game->input,
-                             .cartdat = game->cartdat,
-                             .userdat = game->userdat,
-                             .instance = &game->instance,
-                         });
+  if (!pw_env_link(game->env, (struct pw_env_ctx){
+                                  .fb = game->fb,
+                                  .input = game->input,
+                                  .cartdat = game->cartdat,
+                                  .userdat = game->userdat,
+                                  .instance = &game->instance,
+                              })) {
+    return false;
+  }
   wasm2c_pico8_instantiate(&game->instance, game->env, NULL);
 
   struct wasm_rt_trap_handler_t handler;
@@ -150,6 +156,10 @@ bool pw_game_iterate(struct pw_game *game) {
   }
 
   if (wasm_rt_trapped(&handler)) {
+    // Make sure to reset any leftover invocation frames in case of
+    // a trap, as they point to invalid stack addresses.
+    game->env->data.frame = NULL;
+
     // In case we trapped for an `_exit` call, treat it as a shutdown
     // request instead of a trap.
     if (game->env->data.state.shutdown) {

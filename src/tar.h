@@ -2,8 +2,11 @@
 #define PW_TAR_H
 
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_stdinc.h>
 
 #define PW_TAR_BLOCK_SIZE 512
+#define PW_TAR_PATH_MAX 257
+#define PW_TAR_SIZE_MAX ((SIZE_MAX / PW_TAR_BLOCK_SIZE) * PW_TAR_BLOCK_SIZE)
 
 /**
  * A UStar archive stream.
@@ -22,6 +25,17 @@ enum pw_tar_open_flag {
 };
 
 /**
+ * A read Tar entry.
+ */
+struct pw_tar_entry {
+  char path[PW_TAR_PATH_MAX];
+  uint8_t *data;
+  size_t size;
+  size_t capacity;
+  size_t blocks;
+};
+
+/**
  * Opens a new Tar reader.
  */
 struct pw_tar *pw_tar_open(char const *path, enum pw_tar_open_flag flag);
@@ -37,8 +51,7 @@ void pw_tar_free(struct pw_tar *tar);
  * Sets `data` to the file contents with `size`, `data` is allocated with
  * `blocks * PW_TAR_BLOCK_SIZE` bytes, and must be freed by the caller.
  */
-char const *pw_tar_read(struct pw_tar *tar, uint8_t **data, size_t *size,
-                        size_t *blocks);
+bool pw_tar_read(struct pw_tar *tar, struct pw_tar_entry *entry);
 
 /**
  * Writes an entry to the Tar file. Write NULL data to indicate the end of

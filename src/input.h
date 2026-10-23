@@ -42,7 +42,7 @@ enum pw_keymod {
  * A queue used for storing queued key events and text input.
  */
 struct pw_keyboard_queue {
-  int32_t items[PW_KEYBOARD_BUFFER_SIZE];
+  uint32_t items[PW_KEYBOARD_BUFFER_SIZE];
   size_t start;
   size_t end;
 };

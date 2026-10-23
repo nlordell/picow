@@ -7,8 +7,8 @@
 
 static bool cart_file_path(struct pw_cart_file *file, char const *dir,
                            char const *filename, char const *ext) {
-  if (!pw_pathjoin(file->path, PW_PATH_MAX, dir, filename, NULL) ||
-      !pw_stripext(file->name, PW_NAME_MAX, filename, ext)) {
+  if (!pw_pathjoin(file->path, PW_CART_PATH_MAX, dir, filename, NULL) ||
+      !pw_stripext(file->name, PW_CART_NAME_MAX, filename, ext)) {
     SDL_SetError("invalid cart file name %s", filename);
     return false;
   }
@@ -78,14 +78,14 @@ struct pw_carts *pw_carts_list(char const *dir) {
   SDL_qsort(carts->entries, carts->count, sizeof(*carts->entries),
             cmp_cart_entry);
 
-  char multidir[PW_PATH_MAX];
+  char multidir[PW_CART_PATH_MAX];
   for (size_t i = 0; i < count; i++) {
     struct pw_cart_entry *entry = &carts->entries[i];
 
     // We are _guaranteed_ that `len < PW_PATH_MAX` by construction, and that
     // it has a `.p8.png` suffix. This allows us to easily add the `.p8.dir`
     // suffix for the multi-cart directory. Skip carts without a multi-dir.
-    size_t len = SDL_strlcpy(multidir, entry->file.path, PW_PATH_MAX);
+    size_t len = SDL_strlcpy(multidir, entry->file.path, PW_CART_PATH_MAX);
     SDL_memcpy(multidir + len - 3, "dir", 4);
     if (!SDL_GetPathInfo(multidir, &pinfo) ||
         pinfo.type != SDL_PATHTYPE_DIRECTORY) {
@@ -151,8 +151,8 @@ static bool blit_image(union pw_png_pixel const *image, SDL_Texture *texture) {
     return false;
   }
 
-  if (surface->w != PW_PNG_WIDTH || surface->h != PW_PNG_HEIGHT ||
-      surface->pitch != PW_PNG_WIDTH * 4 ||
+  if (surface->w != PW_CART_PNG_WIDTH || surface->h != PW_CART_PNG_HEIGHT ||
+      surface->pitch != PW_CART_PNG_WIDTH * 4 ||
       surface->format != SDL_PIXELFORMAT_RGBA32 ||
       (uintptr_t)surface->pixels % sizeof(uint32_t)) {
     SDL_UnlockTexture(texture);
@@ -163,7 +163,7 @@ static bool blit_image(union pw_png_pixel const *image, SDL_Texture *texture) {
   // Copy over the raw image data to the surface, while clearing the
   // steganographic encoding of the cart data.
   uint32_t *pixels = surface->pixels;
-  for (size_t i = 0; i < PW_PNG_WIDTH * PW_PNG_HEIGHT; i++) {
+  for (size_t i = 0; i < PW_CART_PNG_WIDTH * PW_CART_PNG_HEIGHT; i++) {
     union pw_png_pixel px = image[i];
     px.raw &= 0xfcfcfcfc;
     px.ch.a |= 0x03;
@@ -181,8 +181,8 @@ struct pw_cart_png *pw_cart_png_init(SDL_Renderer *renderer) {
   }
 
   cart->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                    SDL_TEXTUREACCESS_STREAMING, PW_PNG_WIDTH,
-                                    PW_PNG_HEIGHT);
+                                    SDL_TEXTUREACCESS_STREAMING,
+                                    PW_CART_PNG_WIDTH, PW_CART_PNG_HEIGHT);
   if (!cart->texture) {
     goto error;
   }
@@ -190,9 +190,9 @@ struct pw_cart_png *pw_cart_png_init(SDL_Renderer *renderer) {
     goto error;
   }
 
-  union pw_png_pixel *image =
-      pw_png_load(pw_sysroot_unknown_p8_png.data,
-                  pw_sysroot_unknown_p8_png.size, PW_PNG_WIDTH, PW_PNG_HEIGHT);
+  union pw_png_pixel *image = pw_png_load(
+      pw_sysroot_unknown_p8_png.data, pw_sysroot_unknown_p8_png.size,
+      PW_CART_PNG_WIDTH, PW_CART_PNG_HEIGHT);
   if (!image) {
     goto error;
   }
@@ -224,7 +224,7 @@ void pw_cart_png_free(struct pw_cart_png *cart) {
 }
 
 static bool load_cart_png(char const *path, SDL_Texture *texture,
-                          uint8_t rom[PW_ROM_SIZE]) {
+                          uint8_t rom[PW_CART_ROM_SIZE]) {
 
   SDL_IOStream *png = SDL_IOFromFile(path, "rb");
   if (!png) {
@@ -255,7 +255,7 @@ static bool load_cart_png(char const *path, SDL_Texture *texture,
     goto cleanup;
   }
 
-  image = pw_png_load(data, size, PW_PNG_WIDTH, PW_PNG_HEIGHT);
+  image = pw_png_load(data, size, PW_CART_PNG_WIDTH, PW_CART_PNG_HEIGHT);
   if (!image) {
     goto cleanup;
   }
@@ -265,7 +265,7 @@ static bool load_cart_png(char const *path, SDL_Texture *texture,
   }
 
   // Read steganographically encoded cart ROM.
-  for (size_t i = 0; i < PW_ROM_SIZE; i++) {
+  for (size_t i = 0; i < PW_CART_ROM_SIZE; i++) {
     union pw_png_pixel px = image[i];
     px.raw &= 0x03030303;
     rom[i] = (px.ch.a << 6) | (px.ch.r << 4) | (px.ch.g << 2) | px.ch.b;
@@ -297,7 +297,7 @@ bool pw_cart_png_load(struct pw_cart_entry *entry, struct pw_cart_png *cart) {
   return load_cart_png(entry->file.path, cart->texture, cart->rom);
 }
 
-static bool load_cart_rom(char const *path, uint8_t rom[PW_ROM_SIZE]) {
+static bool load_cart_rom(char const *path, uint8_t rom[PW_CART_ROM_SIZE]) {
   SDL_IOStream *stream = SDL_IOFromFile(path, "rb");
   if (!stream) {
     return false;
@@ -306,15 +306,15 @@ static bool load_cart_rom(char const *path, uint8_t rom[PW_ROM_SIZE]) {
   bool result = false;
 
   Sint64 ssize = SDL_GetIOSize(stream);
-  if (ssize != PW_ROM_SIZE) {
+  if (ssize != PW_CART_ROM_SIZE) {
     if (ssize >= 0) {
       SDL_SetError("cart ROM is incorrect size");
     }
     goto cleanup;
   }
 
-  size_t n = SDL_ReadIO(stream, rom, PW_ROM_SIZE);
-  if (n != PW_ROM_SIZE) {
+  size_t n = SDL_ReadIO(stream, rom, PW_CART_ROM_SIZE);
+  if (n != PW_CART_ROM_SIZE) {
     goto cleanup;
   }
 
@@ -339,9 +339,9 @@ struct pw_cart_data *pw_cart_data_load(struct pw_cart_entry *entry,
     return NULL;
   }
 
-  SDL_strlcpy(cartdat->carts->name, entry->file.name, PW_NAME_MAX);
+  SDL_strlcpy(cartdat->carts->name, entry->file.name, PW_CART_NAME_MAX);
   if (cart) {
-    SDL_memcpy(cartdat->carts->rom, cart->rom, PW_ROM_SIZE);
+    SDL_memcpy(cartdat->carts->rom, cart->rom, PW_CART_ROM_SIZE);
   } else if (!load_cart_png(entry->file.path, NULL, cartdat->carts->rom)) {
     goto error;
   }
@@ -350,7 +350,7 @@ struct pw_cart_data *pw_cart_data_load(struct pw_cart_entry *entry,
     struct pw_cart *c = &cartdat->carts[i];
     struct pw_cart_file *f = &entry->multi[i - 1];
 
-    SDL_strlcpy(c->name, f->name, PW_NAME_MAX);
+    SDL_strlcpy(c->name, f->name, PW_CART_NAME_MAX);
     if (!load_cart_rom(f->path, c->rom)) {
       goto error;
     }

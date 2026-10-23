@@ -145,7 +145,9 @@ size_t wasm_rt_memory_loada_unchecked(struct wasm_rt_memory_t const *mem,
       return i;
     }
   }
-  buf[sz - 1] = '\0';
+  if (sz) {
+    buf[sz - 1] = '\0';
+  }
   return sz;
 }
 

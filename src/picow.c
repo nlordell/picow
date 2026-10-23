@@ -81,7 +81,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return failf("failed to create window");
   }
 
-  if (!SDL_SetWindowMinimumSize(state->window, PW_PNG_WIDTH, PW_PNG_HEIGHT)) {
+  if (!SDL_SetWindowMinimumSize(state->window, PW_CART_PNG_WIDTH,
+                                PW_CART_PNG_HEIGHT)) {
     return failf("failed to configure minimum window size");
   }
   if (!SDL_SetRenderVSync(state->renderer, 1)) {
@@ -127,6 +128,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
     if (!pw_players_event(state->players, event)) {
       return failf("failed to player controller connection events");
     }
+    /* fallthrough */
   default:
     switch (state->scene) {
     case PW_SCENE_CART_SELECTION:

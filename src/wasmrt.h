@@ -91,21 +91,11 @@ typedef struct wasm_rt_funcref_t {
 } wasm_rt_funcref_t;
 
 /**
- * A null-function reference.
- */
-extern struct wasm_rt_funcref_t wasm_rt_funcref_null_value;
-
-/**
  * A Web Assembly external reference.
  */
 typedef struct wasm_rt_externref_t {
   void *_unused;
 } wasm_rt_externref_t;
-
-/**
- * A null-external reference.
- */
-extern struct wasm_rt_externref_t wasm_rt_externref_null_value;
 
 /**
  * Linear Web Assembly memory.

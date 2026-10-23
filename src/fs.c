@@ -1,4 +1,5 @@
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_log.h>
 
 #include "fs.h"
@@ -122,40 +123,49 @@ struct pw_fs *pw_fs_init(char const *path) {
   if (tar) {
     bool ok;
     for (;;) {
-      size_t blocks;
-      struct pw_fs_node_buffer w = {.type = PW_FS_NODE_BUFFER};
-      char const *p = pw_tar_read(tar, &w.data, &w.size, &blocks);
-      if (!normalize_path(&p)) {
+      struct pw_tar_entry f;
+      if (!pw_tar_read(tar, &f)) {
         ok = false;
         break;
       }
 
-      if (!w.data) {
+      if (!f.data) {
         ok = true;
         break;
       }
-      w.capacity = blocks * PW_TAR_BLOCK_SIZE;
+
+      const char *p = f.path;
+      if (!normalize_path(&p)) {
+        SDL_free(f.data);
+        ok = false;
+        break;
+      }
 
       struct pw_fs_entry *e = SDL_calloc(1, sizeof(*e));
       if (!e) {
-        SDL_free(w.data);
+        SDL_free(f.data);
         goto error;
       }
 
       size_t n = SDL_strlcpy(e->path, p, PW_FS_PATH_MAX);
       if (n >= PW_FS_PATH_MAX) {
         SDL_SetError("file path too long '%s'", p);
-        SDL_free(w.data);
+        SDL_free(f.data);
+        SDL_free(e);
         ok = false;
         break;
       }
 
       if (!append_entry(&fs->root, e)) {
-        SDL_free(w.data);
+        SDL_free(f.data);
+        SDL_free(e);
         goto error;
       }
 
-      e->node.w = w;
+      e->node.type = PW_FS_NODE_BUFFER;
+      e->node.w.data = f.data;
+      e->node.w.size = f.size;
+      e->node.w.capacity = f.capacity;
     }
 
     if (ok) {
@@ -243,12 +253,20 @@ bool pw_fs_sync(struct pw_fs *fs) {
     return true;
   }
 
-  struct pw_tar *tar = pw_tar_open(fs->path, PW_TAR_OPEN_WRITE);
-  if (!tar) {
-    return false;
+  bool ok = false;
+  char *tmp = NULL;
+  struct pw_tar *tar = NULL;
+
+  int n = SDL_asprintf(&tmp, "%s.sync", fs->path);
+  if (n < 0) {
+    goto cleanup;
   }
 
-  bool ok = false;
+  tar = pw_tar_open(tmp, PW_TAR_OPEN_WRITE);
+  if (!tar) {
+    goto cleanup;
+  }
+
   for (size_t i = 0; i < fs->root.count; ++i) {
     struct pw_fs_entry *e = fs->root.entries[i];
 
@@ -264,15 +282,36 @@ bool pw_fs_sync(struct pw_fs *fs) {
     }
   }
 
-  // Write the "end-of-archive" block, marking the virtual file-system
-  // as no longer being dirty on success.
-  if (pw_tar_write(tar, "", NULL, 0)) {
+  // Write the "end-of-archive" block.
+  if (!pw_tar_write(tar, "", NULL, 0)) {
+    goto cleanup;
+  }
+
+  // Move our new storage into place. Note that `SDL_RenamePath` is not
+  // guaranteed to be atomic, so there is technically some chance for
+  // dataloss here, but in practice it should not be an issue.
+  if (SDL_RenamePath(tmp, fs->path)) {
     fs->dirty = false;
     ok = true;
   }
 
 cleanup:
-  pw_tar_free(tar);
+  if (tar) {
+    pw_tar_free(tar);
+  }
+  if (!ok) {
+    // Unfortunately, removing a path sets an error if the path does not
+    // exist, which would hide the true error that got us here. Do the
+    // best we can to copy the error and restore it after trying to clean
+    // up our temporary file.
+    char err[1024];
+    SDL_strlcpy(err, SDL_GetError(), sizeof(err));
+    SDL_RemovePath(tmp);
+    SDL_SetError("%s", err);
+  }
+  if (tmp) {
+    SDL_free(tmp);
+  }
   return ok;
 }
 
@@ -386,7 +425,7 @@ bool pw_fs_open(struct pw_fs *fs, char const *path, enum pw_fs_open_flag flags,
     return SDL_SetError("file does not exist");
   }
   if (e && e->node.type == PW_FS_NODE_STATIC &&
-      ((s->flags & PW_FS_STREAM_WRITE) || (flags & PW_O_TRUNC))) {
+      (s->flags & PW_FS_STREAM_WRITE)) {
     fs->err = PW_EACCES;
     return SDL_SetError("cannot modify read-only file");
   }
@@ -403,6 +442,7 @@ bool pw_fs_open(struct pw_fs *fs, char const *path, enum pw_fs_open_flag flags,
   s->node = &e->node;
   s->pos = 0;
   if (flags & PW_O_TRUNC) {
+    fs->dirty = true;
     e->node.w.size = 0;
   }
 
@@ -410,7 +450,7 @@ bool pw_fs_open(struct pw_fs *fs, char const *path, enum pw_fs_open_flag flags,
   return true;
 }
 
-struct pw_fs_stream *get_stream(struct pw_fs *fs, pw_fd fd) {
+static struct pw_fs_stream *get_stream(struct pw_fs *fs, pw_fd fd) {
   if (!fs) {
     SDL_InvalidParamError("fs");
     return NULL;
@@ -459,7 +499,19 @@ bool pw_fs_seek(struct pw_fs *fs, pw_fd fd, int64_t offset,
     return false;
   }
 
-  struct pw_fs_node_static *r = &s->node->r;
+  size_t size;
+  switch (s->node->type) {
+  case PW_FS_NODE_STATIC:
+    size = s->node->r.size;
+    break;
+  case PW_FS_NODE_BUFFER:
+  case PW_FS_NODE_OUTPUT:
+    size = s->node->w.size;
+    break;
+  default:
+    fs->err = PW_EBADF;
+    return SDL_SetError("cannot read from write-only file entry");
+  }
 
   size_t pos;
   switch (whence) {
@@ -470,7 +522,7 @@ bool pw_fs_seek(struct pw_fs *fs, pw_fd fd, int64_t offset,
     pos = s->pos;
     break;
   case PW_SEEK_END:
-    pos = r->size;
+    pos = size;
     break;
   default:
     fs->err = PW_EINVAL;
@@ -526,11 +578,16 @@ uint8_t const *pw_fs_read(struct pw_fs *fs, pw_fd fd, uint32_t len,
     return NULL;
   }
 
-  struct pw_fs_node_static *r;
+  uint8_t const *data;
+  size_t size;
   switch (s->node->type) {
   case PW_FS_NODE_STATIC:
+    data = s->node->r.data;
+    size = s->node->r.size;
+    break;
   case PW_FS_NODE_BUFFER:
-    r = &s->node->r;
+    data = s->node->w.data;
+    size = s->node->w.size;
     break;
   default:
     fs->err = PW_EBADF;
@@ -539,18 +596,18 @@ uint8_t const *pw_fs_read(struct pw_fs *fs, pw_fd fd, uint32_t len,
   }
 
   // In case we seeked past the end of the file, read nothing.
-  if (s->pos >= r->size) {
+  if (s->pos >= size) {
     *sz = 0;
-    return r->data + r->size;
+    return data + size;
   }
 
   size_t end = s->pos + (size_t)len;
   if (end < s->pos) {
     end = SIZE_MAX;
   }
-  end = SDL_min(end, r->size);
+  end = SDL_min(end, size);
 
-  uint8_t const *buffer = r->data + s->pos;
+  uint8_t const *buffer = data + s->pos;
   *sz = end - s->pos;
 
   s->pos = end;
@@ -643,6 +700,19 @@ bool pw_fs_flush(struct pw_fs *fs, pw_fd fd) {
     return true;
   }
 
+  char marker;
+  switch (fd) {
+  case 1:
+    marker = '.';
+    break;
+  case 2:
+    marker = '!';
+    break;
+  default:
+    marker = '?';
+    break;
+  }
+
   size_t offset = 0;
   for (size_t i = 0; i < b->size; ++i) {
     if (b->data[i] != '\n') {
@@ -650,7 +720,7 @@ bool pw_fs_flush(struct pw_fs *fs, pw_fd fd) {
     }
 
     b->data[i] = '\0';
-    SDL_Log("PICO-8> %s", b->data + offset);
+    SDL_Log("PICO-8>%c %s", marker, b->data + offset);
     offset = i + 1;
   }
 

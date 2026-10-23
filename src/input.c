@@ -139,7 +139,7 @@ static bool handle_button(struct pw_input *input, struct pw_players *players,
   return true;
 }
 
-static bool enqueue_item(struct pw_keyboard_queue *queue, int32_t item) {
+static bool enqueue_item(struct pw_keyboard_queue *queue, uint32_t item) {
   size_t next = (queue->end + 1) % PW_KEYBOARD_BUFFER_SIZE;
   if (next == queue->start) {
     return false;
@@ -150,7 +150,7 @@ static bool enqueue_item(struct pw_keyboard_queue *queue, int32_t item) {
   return true;
 }
 
-static bool dequeue_item(struct pw_keyboard_queue *queue, int32_t *item) {
+static bool dequeue_item(struct pw_keyboard_queue *queue, uint32_t *item) {
   if (queue->start == queue->end) {
     return false;
   }
@@ -200,7 +200,8 @@ static int8_t scancode_to_p8scii(SDL_Scancode sc, SDL_Keymod mod) {
 
 static bool handle_key(struct pw_input *input, SDL_KeyboardEvent *event) {
   if (event->scancode < 0 || event->scancode > PW_SCANCODE_MASK) {
-    return false;
+    // Ignore unsupported scancodes.
+    return true;
   }
 
   uint32_t sc = (uint32_t)event->scancode;
@@ -212,13 +213,13 @@ static bool handle_key(struct pw_input *input, SDL_KeyboardEvent *event) {
   }
   sc |= (uint32_t)event->mod << PW_SCANCODE_MOD_SHIFT;
 
-  if (!enqueue_item(&input->keyboard.scancodes, (int32_t)sc)) {
+  if (!enqueue_item(&input->keyboard.scancodes, sc)) {
     SDL_LogDebug(0, "keyboard event queue full, dropping scancode");
   }
 
   if (event->down) {
     int8_t key = scancode_to_p8scii(event->scancode, event->mod);
-    if (!enqueue_item(&input->keyboard.text, (int32_t)key)) {
+    if (!enqueue_item(&input->keyboard.text, (uint32_t)key)) {
       SDL_LogDebug(0, "keyboard text queue full, dropping key %d", key);
     }
   }
@@ -456,9 +457,8 @@ bool pw_input_poll(struct pw_input *input, union pw_input_event *event) {
            input->mouse.xrel || input->mouse.yrel;
   }
 
-  int32_t item;
-  if (dequeue_item(&input->keyboard.scancodes, &item)) {
-    uint32_t sc = (uint32_t)item;
+  uint32_t sc;
+  if (dequeue_item(&input->keyboard.scancodes, &sc)) {
     SDL_Scancode scancode = (SDL_Scancode)(sc & PW_SCANCODE_MASK);
     SDL_Keymod mod = (SDL_Keymod)(sc >> PW_SCANCODE_MOD_SHIFT);
 

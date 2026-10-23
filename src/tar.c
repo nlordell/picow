@@ -59,12 +59,14 @@ struct pw_tar *pw_tar_open(char const *path, enum pw_tar_open_flag flag) {
   return tar;
 }
 
-static void close_archive(struct pw_tar *tar) {
-  if (tar->stream && !SDL_CloseIO(tar->stream)) {
+static bool close_archive(struct pw_tar *tar) {
+  bool ok = !tar->stream || SDL_CloseIO(tar->stream);
+  if (!ok) {
     SDL_LogWarn(0, "unexpected error closing tar IO stream: %s",
                 SDL_GetError());
   }
   tar->stream = NULL;
+  return ok;
 }
 
 void pw_tar_free(struct pw_tar *tar) {
@@ -73,7 +75,7 @@ void pw_tar_free(struct pw_tar *tar) {
     return;
   }
 
-  close_archive(tar);
+  (void)close_archive(tar);
   SDL_free(tar);
 }
 
@@ -135,7 +137,7 @@ static uint64_t parse_octal(struct pw_tar *tar, size_t offset, size_t len) {
 static bool check_magic(struct pw_tar *tar) {
   static char const magic[] = "ustar\0"
                               "00";
-  return !SDL_memcmp(tar->block + 257, magic, sizeof(magic));
+  return !SDL_memcmp(tar->block + 257, magic, 8);
 }
 
 static uint64_t compute_checksum(struct pw_tar *tar) {
@@ -151,91 +153,103 @@ static uint64_t compute_checksum(struct pw_tar *tar) {
 }
 
 static bool verify_checksum(struct pw_tar *tar) {
-  return compute_checksum(tar) == parse_octal(tar, 146, 8);
+  return compute_checksum(tar) == parse_octal(tar, 148, 8);
 }
 
-static bool has_filename_prefix(struct pw_tar *tar) { return tar->block[345]; }
+static void join_filename(struct pw_tar *tar, struct pw_tar_entry *e) {
+  char const *b = (char const *)tar->block;
+  size_t namelen = SDL_strnlen(b, 100);
+  size_t prefixlen = SDL_strnlen(b + 345, 155);
+
+  if (prefixlen) {
+    SDL_memcpy(e->path, b + 345, prefixlen);
+    e->path[prefixlen] = '/';
+    SDL_memcpy(e->path + prefixlen + 1, b, namelen);
+    e->path[prefixlen + namelen + 1] = '\0';
+  } else {
+    SDL_memcpy(e->path, b, namelen);
+    e->path[namelen] = '\0';
+  }
+}
 
 static size_t block_count(size_t size) {
-  return (size + PW_TAR_BLOCK_SIZE - 1) / PW_TAR_BLOCK_SIZE;
+  return (size / PW_TAR_BLOCK_SIZE) + !!(size % PW_TAR_BLOCK_SIZE);
 }
 
-char const *pw_tar_read(struct pw_tar *tar, uint8_t **data, size_t *size,
-                        size_t *blocks) {
+bool pw_tar_read(struct pw_tar *tar, struct pw_tar_entry *entry) {
   if (!tar) {
-    SDL_InvalidParamError("tar");
-    return NULL;
+    return SDL_InvalidParamError("tar");
   }
+  if (!entry) {
+    return SDL_InvalidParamError("entry");
+  }
+
   if (!tar->stream) {
-    SDL_SetError("read past end of archive");
-    return NULL;
+    return SDL_SetError("read past end of archive");
   }
 
-  uint64_t sz;
-  uint64_t blk;
-  uint8_t *dat = NULL;
-
+  uint8_t *data = NULL;
   for (;;) {
     if (!read_exact(tar, tar->block, sizeof(tar->block))) {
-      goto error;
+      break;
     }
 
     if (is_eoa(tar)) {
       close_archive(tar);
-      sz = blk = 0;
-      break;
+      SDL_zerop(entry);
+      return true;
     }
 
     if (!check_magic(tar)) {
       SDL_SetError("not a tar archive");
-      goto error;
-    }
-    if (has_filename_prefix(tar)) {
-      SDL_SetError("filename prefixes not supported");
-      goto error;
+      break;
     }
 
     if (!verify_checksum(tar)) {
       SDL_SetError("checksum verification failed");
-      goto error;
+      break;
     }
 
-    sz = parse_octal(tar, 124, 12);
-    blk = block_count(sz);
+    uint64_t size = parse_octal(tar, 124, 12);
+    if (size > PW_TAR_SIZE_MAX) {
+      SDL_SetError("file size too large %" SDL_PRIu64, size);
+      break;
+    }
+    size_t blocks = (size_t)block_count(size);
 
     char ft = (char)tar->block[156];
     if (ft && ft != '0') {
       SDL_LogDebug(0, "skipping unsupported tar file type %c", ft);
 
-      if (!skip_blocks(tar, blk)) {
-        goto error;
+      if (!skip_blocks(tar, blocks)) {
+        break;
       }
       continue;
     }
 
-    dat = SDL_malloc(SDL_min(blk, 1) * sizeof(tar->block));
-    if (!dat) {
-      goto error;
+    size_t capacity = SDL_max(blocks, 1) * sizeof(tar->block);
+    data = SDL_malloc(capacity);
+    if (!data) {
+      break;
     }
 
-    if (!read_exact(tar, dat, blk * sizeof(tar->block))) {
-      goto error;
+    if (!read_exact(tar, data, blocks * sizeof(tar->block))) {
+      break;
     }
 
-    break;
+    join_filename(tar, entry);
+    entry->data = data;
+    entry->size = (size_t)size;
+    entry->capacity = capacity;
+    entry->blocks = blocks;
+    return true;
   }
 
-  *data = dat;
-  *size = sz;
-  *blocks = SDL_min(blk, 1);
-  return (char const *)tar->block;
-
-error:
   close_archive(tar);
-  if (dat) {
-    SDL_free(dat);
+  if (data) {
+    SDL_free(data);
   }
-  return NULL;
+  return false;
 }
 
 static bool write_exact(struct pw_tar *tar, uint8_t const *buffer,
@@ -254,7 +268,7 @@ static bool encode_octal(struct pw_tar *tar, size_t offset, size_t len,
 
   p[--n] = '\0';
   while (n) {
-    p[--n] = (i & 8) + '0';
+    p[--n] = (i & 7) + '0';
     i /= 8;
   }
 
@@ -281,7 +295,7 @@ static void encode_checksum(struct pw_tar *tar) {
   // The checksum _always_ fits in its location, so we don't need to
   // check it. It can be at most `504 * 255 + 8 * 32 = 128776 = 0373410`
   // and fits into 8 octal characters.
-  encode_octal(tar, 146, 8, compute_checksum(tar));
+  encode_octal(tar, 148, 8, compute_checksum(tar));
 }
 
 bool pw_tar_write(struct pw_tar *tar, char const *path, uint8_t const *data,
@@ -292,15 +306,18 @@ bool pw_tar_write(struct pw_tar *tar, char const *path, uint8_t const *data,
   if (!path) {
     return SDL_InvalidParamError("path");
   }
+  if (size > PW_TAR_SIZE_MAX) {
+    return SDL_InvalidParamError("size");
+  }
 
   if (!tar->stream) {
     return SDL_SetError("write past end of archive");
   }
 
   if (!data) {
-    bool ok = write_exact(tar, empty_block, sizeof(empty_block));
-    close_archive(tar);
-    return ok;
+    bool ok = write_exact(tar, empty_block, sizeof(empty_block)) &&
+              write_exact(tar, empty_block, sizeof(empty_block));
+    return close_archive(tar) && ok;
   }
 
   if (!encode_path(tar, path)) {

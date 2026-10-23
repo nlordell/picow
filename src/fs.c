@@ -3,6 +3,7 @@
 
 #include "fs.h"
 #include "sysroot.h"
+#include "tar.h"
 
 #define BUFFER_SIZE 1024
 
@@ -19,14 +20,65 @@ static bool init_output(union pw_fs_node *node) {
   return true;
 }
 
-struct pw_fs *pw_fs_init(char const *tar) {
+static int cmp_entry(void const *a, void const *b) {
+  struct pw_fs_entry const *const *ea = a;
+  struct pw_fs_entry const *const *eb = b;
+  return SDL_strcmp((*ea)->path, (*eb)->path);
+}
+
+static bool append_entry(struct pw_fs_mount *m, struct pw_fs_entry *e) {
+  while (m->count >= m->capacity) {
+    size_t capacity = SDL_max(m->capacity, 16) * 2;
+    if (capacity < m->capacity) {
+      return SDL_OutOfMemory();
+    }
+
+    void *entries = SDL_realloc(m->entries, capacity * sizeof(*m->entries));
+    if (!entries) {
+      return SDL_OutOfMemory();
+    }
+
+    m->entries = entries;
+    m->capacity = capacity;
+  }
+
+  m->entries[m->count++] = e;
+  return true;
+}
+
+static void sort_entries(struct pw_fs_mount *m) {
+  SDL_qsort(m->entries, m->count, sizeof(*m->entries), cmp_entry);
+}
+
+static void free_entry(struct pw_fs_entry *e) {
+  union pw_fs_node *n = &e->node;
+  switch (n->type) {
+  case PW_FS_NODE_BUFFER:
+  case PW_FS_NODE_OUTPUT:
+    SDL_free(n->w.data);
+    break;
+  default:
+    break;
+  }
+  SDL_free(e);
+}
+
+static void free_entries(struct pw_fs_mount *m) {
+  for (size_t i = 0; i < m->count; ++i) {
+    free_entry(m->entries[i]);
+  }
+  SDL_free(m->entries);
+}
+
+struct pw_fs *pw_fs_init(char const *path) {
+  struct pw_tar *tar = NULL;
   struct pw_fs *fs = SDL_calloc(1, sizeof(*fs));
   if (!fs) {
     return NULL;
   }
 
-  fs->tar = SDL_strdup(tar);
-  if (!fs->tar) {
+  fs->path = SDL_strdup(path);
+  if (!fs->path) {
     goto error;
   }
 
@@ -35,17 +87,80 @@ struct pw_fs *pw_fs_init(char const *tar) {
     goto error;
   }
   fs->root.capacity = 32;
-  fs->root.entries[0] = SDL_calloc(1, sizeof(**fs->root.entries));
-  if (!*fs->root.entries) {
-    goto error;
-  }
-  fs->root.count++;
-  SDL_strlcpy(fs->root.entries[0]->path, "data.pod", PW_FS_PATH_MAX);
-  fs->root.entries[0]->node.r.type = PW_FS_NODE_STATIC;
-  fs->root.entries[0]->node.r.data = pw_sysroot_pico8_data_pod.data;
-  fs->root.entries[0]->node.r.size = pw_sysroot_pico8_data_pod.size;
 
-  // TODO: read the tar and populate root...
+  {
+    struct pw_fs_entry *datapod = SDL_calloc(1, sizeof(*datapod));
+    if (!datapod) {
+      goto error;
+    }
+
+    SDL_strlcpy(datapod->path, "data.pod", PW_FS_PATH_MAX);
+    datapod->node.r.type = PW_FS_NODE_STATIC;
+    datapod->node.r.data = pw_sysroot_pico8_data_pod.data;
+    datapod->node.r.size = pw_sysroot_pico8_data_pod.size;
+
+    if (!append_entry(&fs->root, datapod)) {
+      goto error;
+    }
+  }
+
+  tar = pw_tar_open(path, PW_TAR_OPEN_READ);
+  if (tar) {
+    bool ok;
+    for (;;) {
+      size_t blocks;
+      struct pw_fs_node_buffer w = {.type = PW_FS_NODE_BUFFER};
+      char const *path = pw_tar_read(tar, &w.data, &w.size, &blocks);
+      if (!path) {
+        ok = false;
+        break;
+      }
+
+      if (!w.data) {
+        ok = true;
+        break;
+      }
+      w.capacity = blocks * PW_TAR_BLOCK_SIZE;
+
+      struct pw_fs_entry *e = SDL_calloc(1, sizeof(*e));
+      if (!e) {
+        SDL_free(w.data);
+        goto error;
+      }
+
+      size_t n = SDL_strlcpy(e->path, path, PW_FS_PATH_MAX);
+      if (n >= PW_FS_PATH_MAX) {
+        SDL_SetError("file path too long '%s'", path);
+        SDL_free(w.data);
+        ok = false;
+        break;
+      }
+
+      if (!append_entry(&fs->root, e)) {
+        SDL_free(w.data);
+        goto error;
+      }
+
+      e->node.w = w;
+    }
+
+    if (ok) {
+      sort_entries(&fs->root);
+    } else {
+      SDL_LogWarn(0, "could not read cart storage: %s", SDL_GetError());
+
+      // Free the loaded entries, if any - since we don't know whether or not
+      // they should be there.
+      for (size_t i = 1; i < fs->root.count; ++i) {
+        free_entry(fs->root.entries[i]);
+      }
+      fs->root.count = 1;
+    }
+
+    pw_tar_free(tar);
+  } else {
+    SDL_LogWarn(0, "could not open cart storage: %s", SDL_GetError());
+  }
 
   fs->dev.in.r.type = PW_FS_NODE_STATIC;
   fs->dev.in.r.data = empty_bytes;
@@ -63,11 +178,11 @@ struct pw_fs *pw_fs_init(char const *tar) {
   return fs;
 
 error:
+  if (tar) {
+    pw_tar_free(tar);
+  }
   if (fs->root.entries) {
-    for (size_t i = 0; i < fs->root.count; ++i) {
-      SDL_free(fs->root.entries[i]);
-    }
-    SDL_free(fs->root.entries);
+    free_entries(&fs->root);
   }
   if (fs->dev.out.w.data) {
     SDL_free(fs->dev.out.w.data);
@@ -75,8 +190,8 @@ error:
   if (fs->dev.err.w.data) {
     SDL_free(fs->dev.err.w.data);
   }
-  if (fs->tar) {
-    SDL_free(fs->tar);
+  if (fs->path) {
+    SDL_free(fs->path);
   }
   SDL_free(fs);
   return NULL;
@@ -89,15 +204,12 @@ void pw_fs_free(struct pw_fs *fs) {
   }
 
   if (fs->root.entries) {
-    for (size_t i = 0; i < fs->root.count; ++i) {
-      SDL_free(fs->root.entries[i]);
-    }
-    SDL_free(fs->root.entries);
+    free_entries(&fs->root);
   }
   SDL_free(fs->dev.out.w.data);
   SDL_free(fs->dev.err.w.data);
 
-  SDL_free(fs->tar);
+  SDL_free(fs->path);
   SDL_free(fs);
 }
 
@@ -106,7 +218,7 @@ bool pw_fs_sync(struct pw_fs *fs) {
     return SDL_InvalidParamError("fs");
   }
 
-  // TODO write entries to `fs->tar`
+  // TODO write entries to `fs->path`
   return true;
 }
 
@@ -125,13 +237,7 @@ static struct pw_fs_entry *find_entry(struct pw_fs *fs, char const *path) {
   return *e;
 }
 
-static int cmp_entry(void const *a, void const *b) {
-  struct pw_fs_entry const *const *ea = a;
-  struct pw_fs_entry const *const *eb = b;
-  return SDL_strcmp((*ea)->path, (*eb)->path);
-}
-
-static struct pw_fs_entry *add_entry(struct pw_fs *fs, char const *path) {
+static struct pw_fs_entry *create_entry(struct pw_fs *fs, char const *path) {
   struct pw_fs_entry *e = SDL_calloc(1, sizeof(*e));
   if (!e) {
     fs->err = PW_ENOMEM;
@@ -154,28 +260,11 @@ static struct pw_fs_entry *add_entry(struct pw_fs *fs, char const *path) {
   e->node.w.size = 0;
   e->node.w.capacity = BUFFER_SIZE;
 
-  while (fs->root.count >= fs->root.capacity) {
-    size_t capacity = SDL_max(fs->root.capacity, 16) * 2;
-    if (capacity < fs->root.capacity) {
-      fs->err = PW_ENOMEM;
-      SDL_OutOfMemory();
-      goto error;
-    }
-
-    void *entries =
-        SDL_realloc(fs->root.entries, capacity * sizeof(*fs->root.entries));
-    if (!entries) {
-      fs->err = PW_ENOMEM;
-      goto error;
-    }
-
-    fs->root.entries = entries;
-    fs->root.capacity = capacity;
+  if (!append_entry(&fs->root, e)) {
+    fs->err = PW_ENOMEM;
+    goto error;
   }
-
-  fs->root.entries[fs->root.count++] = e;
-  SDL_qsort(fs->root.entries, fs->root.count, sizeof(*fs->root.entries),
-            cmp_entry);
+  sort_entries(&fs->root);
 
   fs->dirty = true;
   return e;
@@ -253,7 +342,7 @@ bool pw_fs_open(struct pw_fs *fs, char const *path, enum pw_fs_open_flag flags,
     return SDL_SetError("cannot read write-only file");
   }
 
-  if (!e && !(e = add_entry(fs, path))) {
+  if (!e && !(e = create_entry(fs, path))) {
     return false;
   }
 
@@ -411,6 +500,7 @@ uint8_t *pw_fs_write(struct pw_fs *fs, pw_fd fd, uint32_t len) {
   if (!(s->flags & PW_FS_STREAM_WRITE)) {
     fs->err = PW_EBADF;
     SDL_SetError("cannot write to read-only file stream");
+    return NULL;
   }
 
   struct pw_fs_node_buffer *w;

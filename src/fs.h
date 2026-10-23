@@ -115,7 +115,7 @@ enum pw_fs_errno {
  * A simple file-system for storing PICO-8 cart data.
  */
 struct pw_fs {
-  char *tar;
+  char *path;
   bool dirty;
   struct pw_fs_mount root;
   struct pw_fs_dev dev;
@@ -128,7 +128,7 @@ struct pw_fs {
  *
  * File-systems are just stored as `tar` files.
  */
-struct pw_fs *pw_fs_init(char const *tar);
+struct pw_fs *pw_fs_init(char const *path);
 
 /**
  * Frees resources associated with the file-system.

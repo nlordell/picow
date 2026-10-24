@@ -23,8 +23,8 @@ struct pw_framebuffer {
  * Framebuffer coordinates.
  */
 struct pw_coordinates {
-  uint8_t x;
-  uint8_t y;
+  float x;
+  float y;
 };
 
 /**
@@ -44,7 +44,10 @@ void pw_fb_free(struct pw_framebuffer *fb);
 bool pw_fb_iterate(struct pw_framebuffer *fb);
 
 /**
- * Projects window coordinates
+ * Projects window coordinates to framebuffer coordinates.
+ *
+ * The resulting coordinate components are guaranteed to fit in a 32-bit
+ * integer, meaning it is safe to cast to `int32_t`.
  */
 bool pw_fb_coordinates(struct pw_framebuffer *fb, float wx, float wy,
                        struct pw_coordinates *coords);

@@ -83,8 +83,7 @@ struct pw_mouse {
   enum pw_mouse_button button;
   struct pw_mouse_wheel wheel;
   struct pw_coordinates pos;
-  int32_t xrel;
-  int32_t yrel;
+  struct pw_coordinates rel;
 };
 
 /**

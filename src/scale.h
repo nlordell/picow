@@ -3,6 +3,8 @@
 
 #include <SDL3/SDL_render.h>
 
+#define PW_MAX_SAFE_INT 16777215
+
 /**
  * Scaling mode to use for textures.
  */

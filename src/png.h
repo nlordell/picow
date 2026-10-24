@@ -4,11 +4,6 @@
 #include <SDL3/SDL_stdinc.h>
 
 /**
- * A PNG image.
- */
-typedef uint8_t *pw_png;
-
-/**
  * A pixel from a loaded PNG image.
  */
 union pw_png_pixel {
@@ -24,11 +19,6 @@ union pw_png_pixel {
 /**
  * Loads a PNG with exact dimensions.
  */
-pw_png pw_png_load(uint8_t const *data, size_t sz, size_t w, size_t h);
-
-/**
- * Loads a pixel from the PNG image.
- */
-void pw_png_pixel(pw_png png, size_t i, union pw_png_pixel *pixel);
+union pw_png_pixel *pw_png_load(uint8_t const *data, size_t sz, int w, int h);
 
 #endif

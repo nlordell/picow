@@ -18,10 +18,15 @@ static int stbi__mul2shorts_valid(int, int) __attribute__((unused));
 #endif
 #include <stb/stb_image.h>
 
-union pw_png_pixel *pw_png_load(uint8_t const *data, size_t sz, int w, int h) {
+pw_png pw_png_load(uint8_t const *data, size_t sz, size_t w, size_t h) {
+  if (w > STBI_MAX_DIMENSIONS || h > STBI_MAX_DIMENSIONS) {
+    SDL_SetError("image dimensions too large");
+    return NULL;
+  }
+
   int x, y, n;
   int ok = stbi_info_from_memory(data, sz, &x, &y, &n);
-  if (!ok || x != w || y != h) {
+  if (!ok || x != (int)w || y != (int)h) {
     SDL_SetError("unexpected PNG dimensions");
     return NULL;
   }
@@ -32,8 +37,17 @@ union pw_png_pixel *pw_png_load(uint8_t const *data, size_t sz, int w, int h) {
     return NULL;
   }
 
+  return image;
+}
+
+void pw_png_pixel(pw_png png, size_t i, union pw_png_pixel *pixel) {
+  if (!png) {
+    SDL_zerop(pixel);
+    return;
+  }
+
   // The desired channels are set to 4, making the STB image library ensure
   // that the resulting image has exactly 4 8-bit colour channels per pixel;
   // allowing us to treat the image as x-by-y 32-bit pixels.
-  return (union pw_png_pixel *)image;
+  SDL_memcpy(&pixel->raw, png + i * sizeof(pixel->raw), sizeof(pixel->raw));
 }

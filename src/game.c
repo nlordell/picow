@@ -72,15 +72,19 @@ void pw_game_free(struct pw_game *game) {
   SDL_free(game);
 }
 
-bool pw_game_start(struct pw_game *game, struct pw_cart_data *cartdat) {
+bool pw_game_start(struct pw_game *game, struct pw_players *players,
+                   struct pw_cart_data *cartdat) {
   if (!game) {
-    SDL_InvalidParamError("game");
-    return false;
+    return SDL_InvalidParamError("game");
+  }
+  if (!players) {
+    return SDL_InvalidParamError("players");
   }
   if (!cartdat) {
-    SDL_InvalidParamError("cartdat");
-    return false;
+    return SDL_InvalidParamError("cartdat");
   }
+
+  pw_input_reset(game->input, players);
 
   if (game->cartdat) {
     pw_cart_data_free(game->cartdat);
@@ -134,8 +138,7 @@ bool pw_game_start(struct pw_game *game, struct pw_cart_data *cartdat) {
 bool pw_game_event(struct pw_game *game, struct pw_players *players,
                    SDL_Event *event) {
   if (!game) {
-    SDL_InvalidParamError("game");
-    return false;
+    return SDL_InvalidParamError("game");
   }
 
   return pw_input_event(game->input, players, event);

@@ -82,15 +82,18 @@ bool pw_players_event(struct pw_players *players, SDL_Event *event) {
   }
 }
 
-size_t pw_players_count(struct pw_players *players) {
+size_t pw_players_status(struct pw_players *players,
+                         bool connected[static PW_PLAYERS_MAX]) {
   if (!players) {
     SDL_InvalidParamError("players");
+    SDL_memset(connected, 0, sizeof(bool[PW_PLAYERS_MAX]));
     return 0;
   }
 
   size_t count = 0;
   for (size_t i = 0; i < PW_PLAYERS_MAX; i++) {
-    if (players->gamepads[i]) {
+    connected[i] = players->gamepads[i];
+    if (connected[i]) {
       ++count;
     }
   }

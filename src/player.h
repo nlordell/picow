@@ -30,9 +30,11 @@ void pw_players_free(struct pw_players *players);
 bool pw_players_event(struct pw_players *players, SDL_Event *event);
 
 /**
- * The number of connected players.
+ * The connection status of each player, as a convenience returns the
+ * number of connected players.
  */
-size_t pw_players_count(struct pw_players *players);
+size_t pw_players_status(struct pw_players *players,
+                         bool connected[static PW_PLAYERS_MAX]);
 
 /**
  * Finds the player associated with a gamepad. Returns `PW_PLAYERS_MAX` if not

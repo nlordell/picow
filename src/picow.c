@@ -160,7 +160,7 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
       return failf("failed to update cart selection menu state");
     }
     if (cartdat) {
-      if (!pw_game_start(state->game, cartdat)) {
+      if (!pw_game_start(state->game, state->players, cartdat)) {
         return failf("failed to start selected cart");
       }
       state->scene = PW_SCENE_GAME;

@@ -38,7 +38,8 @@ void pw_game_free(struct pw_game *game);
 /**
  * Starts a PICO-8 game.
  */
-bool pw_game_start(struct pw_game *game, struct pw_cart_data *cartdat);
+bool pw_game_start(struct pw_game *game, struct pw_players *players,
+                   struct pw_cart_data *cartdat);
 
 /**
  * Handles SDL events for game state.

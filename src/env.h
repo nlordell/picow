@@ -1,6 +1,7 @@
 #ifndef PW_WENV_H
 #define PW_WENV_H
 
+#include "audio.h"
 #include "cart.h"
 #include "fb.h"
 #include "fs.h"
@@ -18,6 +19,7 @@
  */
 struct pw_env_ctx {
   struct pw_framebuffer *fb;
+  struct pw_audio *audio;
   struct pw_input *input;
   struct pw_cart_data *cartdat;
   struct pw_fs *userdat;

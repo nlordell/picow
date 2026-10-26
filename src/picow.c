@@ -57,7 +57,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   }
   *appstate = state;
 
-  if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+  if (!SDL_InitSubSystem(SDL_INIT_AUDIO | SDL_INIT_GAMEPAD | SDL_INIT_VIDEO)) {
     return failf("failed to initialize SDL");
   }
 
@@ -87,6 +87,10 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   }
   if (!SDL_SetRenderVSync(state->renderer, 1)) {
     SDL_LogWarn(0, "failed to enable V-sync: %s", SDL_GetError());
+  }
+
+  if (!SDL_HideCursor()) {
+    SDL_LogWarn(0, "unable to hide cursor: %s", SDL_GetError());
   }
 
   if (state->config->debug) {

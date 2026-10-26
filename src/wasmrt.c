@@ -151,6 +151,25 @@ size_t wasm_rt_memory_loada_unchecked(struct wasm_rt_memory_t const *mem,
   return sz;
 }
 
+void wasm_rt_memory_load16v(struct wasm_rt_memory_t const *mem, uint32_t addr,
+                            uint16_t *values, uint32_t len) {
+  wasm_rt_memory_check(mem, addr, sizeof(*values) * len);
+  wasm_rt_memory_load16v_unchecked(mem, addr, values, len);
+}
+
+void wasm_rt_memory_load16v_unchecked(struct wasm_rt_memory_t const *mem,
+                                      uint32_t addr, uint16_t *values,
+                                      uint32_t len) {
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+  SDL_memcpy(values, mem->data + addr, sizeof(*values) * len);
+#else
+  for (uint32_t i = 0; i < len; i++) {
+    SDL_memcpy(values + i, mem->data_end - addr - sizeof(*values) * i,
+               sizeof(*values));
+  }
+#endif
+}
+
 void wasm_rt_memory_store(struct wasm_rt_memory_t *mem, uint32_t addr,
                           void const *src, uint32_t len) {
   wasm_rt_memory_check(mem, addr, len);

@@ -15,6 +15,7 @@ union pw_png_pixel {
     uint8_t a;
   } ch;
 };
+SDL_COMPILE_TIME_ASSERT(pw_png_pixel_size, sizeof(union pw_png_pixel) == 4);
 
 /**
  * Loads a PNG with exact dimensions.

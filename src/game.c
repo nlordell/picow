@@ -26,6 +26,11 @@ struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode,
     goto error;
   }
 
+  game->audio = pw_audio_init();
+  if (!game->audio) {
+    goto error;
+  }
+
   game->input = pw_input_init(window);
   if (!game->input) {
     goto error;
@@ -45,6 +50,9 @@ error:
   if (game->fb) {
     pw_fb_free(game->fb);
   }
+  if (game->audio) {
+    pw_audio_free(game->audio);
+  }
   if (game->input) {
     pw_input_free(game->input);
   }
@@ -62,12 +70,13 @@ void pw_game_free(struct pw_game *game) {
     return;
   }
 
+  pw_fb_free(game->fb);
+  pw_audio_free(game->audio);
+  pw_input_free(game->input);
+  pw_env_free(game->env);
   if (game->cartdat) {
     pw_cart_data_free(game->cartdat);
   }
-  pw_input_free(game->input);
-  pw_fb_free(game->fb);
-  pw_env_free(game->env);
   pw_fs_free(game->userdat);
   SDL_free(game);
 }
@@ -93,6 +102,7 @@ bool pw_game_start(struct pw_game *game, struct pw_players *players,
 
   if (!pw_env_link(game->env, (struct pw_env_ctx){
                                   .fb = game->fb,
+                                  .audio = game->audio,
                                   .input = game->input,
                                   .cartdat = game->cartdat,
                                   .userdat = game->userdat,
@@ -173,7 +183,21 @@ bool pw_game_iterate(struct pw_game *game) {
   }
 
   w2c_pico8_dynCall_v(&game->instance, game->env->data.mainloop);
-  w2c_pico8_0x5Fmix_0(&game->instance, 42, 1337);
+
+  // TODO(nlordell): we need to improve error handling here, right now
+  // it just silently swallows errors.
+  if (pw_audio_ready(game->audio)) {
+    uint32_t len;
+    int16_t *data = pw_audio_lock(game->audio, &len);
+    if (!data || !len) {
+      goto mixdone;
+    }
+
+    uint32_t samples = w2c_pico8_0x5Fmix_0(&game->instance, len, len);
+    wasm_rt_memory_load16v(&game->env->memory, samples, (uint16_t *)data, len);
+    pw_audio_unlock(game->audio);
+  }
+mixdone:
 
   wasm_rt_trap_unregister();
 

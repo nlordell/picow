@@ -4,6 +4,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_render.h>
 
+#include "audio.h"
 #include "cart.h"
 #include "env.h"
 #include "fb.h"
@@ -19,6 +20,7 @@ struct pw_game {
   struct w2c_pico8 instance;
   struct w2c_env *env;
   struct pw_framebuffer *fb;
+  struct pw_audio *audio;
   struct pw_input *input;
   struct pw_cart_data *cartdat;
   struct pw_fs *userdat;

@@ -702,7 +702,7 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
       return 0;
     }
     return env->context.cart->embedded[env->data.cartname.index]
-        .rom[env->data.cartname.pos++];
+        .name[env->data.cartname.pos++];
   case 5:
     // Browser history push state, no-op.
     return 0;

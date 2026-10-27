@@ -1,4 +1,5 @@
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_log.h>
 
 #include "cart.h"
 #include "path.h"
@@ -168,37 +169,11 @@ void pw_cart_png_free(struct pw_cart_png *png) {
   SDL_free(png);
 }
 
-static bool load_cart_png(char const *path, SDL_Texture *texture,
-                          uint8_t rom[PW_CART_ROM_SIZE]) {
-
-  SDL_IOStream *png = SDL_IOFromFile(path, "rb");
-  if (!png) {
-    return false;
-  }
-
+static bool decode_cart_png(uint8_t const *data, size_t size,
+                            SDL_Texture *texture,
+                            uint8_t rom[PW_CART_ROM_SIZE]) {
   bool result = false;
-  uint8_t *data = NULL;
   union pw_png_pixel *image = NULL;
-
-  int64_t ssize = SDL_GetIOSize(png);
-  if (ssize < 0) {
-    goto cleanup;
-  }
-  if (ssize > 1024 * 1024) {
-    SDL_SetError("cart PNG is too large");
-    goto cleanup;
-  }
-
-  size_t size = (size_t)ssize;
-  data = SDL_malloc(size);
-  if (!data) {
-    goto cleanup;
-  }
-
-  size_t n = SDL_ReadIO(png, data, size);
-  if (n != size) {
-    goto cleanup;
-  }
 
   image = pw_png_load(data, size, PW_CART_PNG_WIDTH, PW_CART_PNG_HEIGHT);
   if (!image) {
@@ -222,6 +197,43 @@ cleanup:
   if (image) {
     SDL_free(image);
   }
+  return result;
+}
+
+static bool load_cart_png(char const *path, SDL_Texture *texture,
+                          uint8_t rom[PW_CART_ROM_SIZE]) {
+
+  SDL_IOStream *png = SDL_IOFromFile(path, "rb");
+  if (!png) {
+    return false;
+  }
+
+  bool result = false;
+  uint8_t *data = NULL;
+
+  int64_t ssize = SDL_GetIOSize(png);
+  if (ssize < 0) {
+    goto cleanup;
+  }
+  if (ssize > 1024 * 1024) {
+    SDL_SetError("cart PNG is too large");
+    goto cleanup;
+  }
+
+  size_t size = (size_t)ssize;
+  data = SDL_malloc(size);
+  if (!data) {
+    goto cleanup;
+  }
+
+  size_t n = SDL_ReadIO(png, data, size);
+  if (n != size) {
+    goto cleanup;
+  }
+
+  result = decode_cart_png(data, size, texture, rom);
+
+cleanup:
   if (data) {
     SDL_free(data);
   }
@@ -242,6 +254,21 @@ bool pw_cart_png_load(struct pw_cart_file *file, struct pw_cart_png *png) {
   return load_cart_png(file->path, png->texture, png->rom);
 }
 
+static struct pw_fs_node_buffer *embedded_cart(struct pw_fs_entry *e,
+                                               char const **filename) {
+  static char const cart_dir[] = "user_data/carts/";
+  if (e->node.type != PW_FS_NODE_BUFFER ||
+      SDL_strstr(e->path, cart_dir) != e->path ||
+      !pw_hasext(e->path, ".p8.png")) {
+    return NULL;
+  }
+
+  if (filename) {
+    *filename = e->path + sizeof(cart_dir) - 1;
+  }
+  return &e->node.w;
+}
+
 struct pw_cart *pw_cart_load(struct pw_cart_file *file,
                              struct pw_cart_png *png) {
   if (!file) {
@@ -249,36 +276,75 @@ struct pw_cart *pw_cart_load(struct pw_cart_file *file,
     return NULL;
   }
 
-  struct pw_cart *cart = SDL_calloc(1, sizeof(*cart));
-  if (!cart) {
-    return NULL;
-  }
-
-  SDL_strlcpy(cart->name, file->name, PW_CART_NAME_MAX);
-  if (cart) {
-    SDL_memcpy(cart->rom, png->rom, PW_CART_ROM_SIZE);
-  } else if (!load_cart_png(file->path, NULL, cart->rom)) {
-    goto error;
-  }
+  struct pw_fs *storage = NULL;
+  struct pw_cart *cart = NULL;
 
   // We are _guaranteed_ that `len < PW_PATH_MAX` by construction, and that
   // it has a `.p8.png` suffix. This allows us to easily add the `.p8.tar`
   // suffix for the user-data mount.
-  char datpath[PW_CART_PATH_MAX];
-  size_t len = SDL_strlcpy(datpath, file->path, PW_CART_PATH_MAX);
-  SDL_memcpy(datpath + len - 3, "tar", 4);
-  cart->dat = pw_fs_init(datpath);
-  if (!cart->dat) {
+  char storage_path[PW_CART_PATH_MAX];
+  size_t len = SDL_strlcpy(storage_path, file->path, PW_CART_PATH_MAX);
+  SDL_memcpy(storage_path + len - 3, "tar", 4);
+  storage = pw_fs_init(storage_path);
+  if (!storage) {
     goto error;
   }
 
+  // While `LOAD("CART.P8")` works with the filesystem, `RELOAD("CART.P8")`
+  // only works for embedded carts. In order to support all cases, we read
+  // through our storage and add any valid
+  size_t count = 1;
+  for (size_t i = 0; i < storage->root.count && count < PW_CART_EMBEDDED_MAX;
+       ++i) {
+    struct pw_fs_entry *e = storage->root.entries[i];
+    if (!embedded_cart(e, NULL)) {
+      continue;
+    }
+    ++count;
+  }
+  cart = SDL_calloc(1, sizeof(*cart) + count * sizeof(*cart->embedded));
+  if (!cart) {
+    goto error;
+  }
+
+  SDL_strlcpy(cart->embedded->name, file->name, PW_CART_NAME_MAX);
+  if (cart) {
+    SDL_memcpy(cart->embedded->rom, png->rom, PW_CART_ROM_SIZE);
+  } else if (!load_cart_png(file->path, NULL, cart->embedded->rom)) {
+    goto error;
+  }
+
+  for (size_t i = 0, j = 1; i < storage->root.count && j < count; ++i) {
+    struct pw_fs_entry *e = storage->root.entries[i];
+
+    char const *fn;
+    struct pw_fs_node_buffer *b = embedded_cart(e, &fn);
+    if (!b) {
+      continue;
+    }
+
+    struct pw_cart_data *d = cart->embedded + j;
+    if (!pw_stripext(d->name, PW_CART_NAME_MAX, fn, ".png") ||
+        !decode_cart_png(b->data, b->size, NULL, d->rom)) {
+      SDL_LogWarn(0, "malformed embedded cart %s", e->path);
+      goto error;
+    }
+
+    SDL_LogDebug(0, "embedding cart %s", d->name);
+    ++j;
+  }
+
+  cart->count = count;
+  cart->storage = storage;
   return cart;
 
 error:
-  if (cart->dat) {
-    pw_fs_free(cart->dat);
+  if (storage) {
+    pw_fs_free(storage);
   }
-  SDL_free(cart);
+  if (cart) {
+    SDL_free(cart);
+  }
   return NULL;
 }
 
@@ -288,6 +354,6 @@ void pw_cart_free(struct pw_cart *cart) {
     return;
   }
 
-  pw_fs_free(cart->dat);
+  pw_fs_free(cart->storage);
   SDL_free(cart);
 }

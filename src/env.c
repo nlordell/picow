@@ -513,9 +513,9 @@ uint32_t w2c_env_0x5F_0x5Fsyscall140(struct w2c_env *env, uint32_t which,
   uint32_t whence = env_varg(env, ap, 4);
 
   int64_t pos;
-  if (!pw_fs_seek(env->context.cart->dat, fd, offset, whence, &pos)) {
+  if (!pw_fs_seek(env->context.cart->storage, fd, offset, whence, &pos)) {
     SDL_LogDebug(0, "error seeking file: %s", SDL_GetError());
-    return -pw_fs_errno(env->context.cart->dat);
+    return -pw_fs_errno(env->context.cart->storage);
   }
 
   wasm_rt_memory_store64(&env->memory, result, pos);
@@ -548,9 +548,9 @@ uint32_t w2c_env_0x5F_0x5Fsyscall145(struct w2c_env *env, uint32_t which,
     uint32_t len = wasm_rt_memory_load32(&env->memory, iov + 8 * i + 4);
     uint32_t size;
     uint8_t const *contents =
-        pw_fs_read(env->context.cart->dat, fd, len, &size);
+        pw_fs_read(env->context.cart->storage, fd, len, &size);
     if (!contents) {
-      return -pw_fs_errno(env->context.cart->dat);
+      return -pw_fs_errno(env->context.cart->storage);
     }
     wasm_rt_memory_store(&env->memory, buffer, contents, size);
     n += size;
@@ -582,15 +582,15 @@ uint32_t w2c_env_0x5F_0x5Fsyscall146(struct w2c_env *env, uint32_t which,
   for (uint32_t i = 0; i < iovcnt; i++) {
     uint32_t buffer = wasm_rt_memory_load32(&env->memory, iov + 8 * i);
     uint32_t len = wasm_rt_memory_load32(&env->memory, iov + 8 * i + 4);
-    uint8_t *contents = pw_fs_write(env->context.cart->dat, fd, len);
+    uint8_t *contents = pw_fs_write(env->context.cart->storage, fd, len);
     if (!contents) {
-      return -pw_fs_errno(env->context.cart->dat);
+      return -pw_fs_errno(env->context.cart->storage);
     }
     wasm_rt_memory_load(&env->memory, buffer, contents, len);
   }
 
-  if (!pw_fs_flush(env->context.cart->dat, fd)) {
-    return -pw_fs_errno(env->context.cart->dat);
+  if (!pw_fs_flush(env->context.cart->storage, fd)) {
+    return -pw_fs_errno(env->context.cart->storage);
   }
 
   return (uint32_t)n;
@@ -634,9 +634,9 @@ uint32_t w2c_env_0x5F_0x5Fsyscall5(struct w2c_env *env, uint32_t which,
   SDL_Log("OPEN: %s", path);
 
   int32_t fd;
-  if (!pw_fs_open(env->context.cart->dat, path, flags, &fd)) {
-    SDL_Log("ERR: %d", -pw_fs_errno(env->context.cart->dat));
-    return -pw_fs_errno(env->context.cart->dat);
+  if (!pw_fs_open(env->context.cart->storage, path, flags, &fd)) {
+    SDL_Log("ERR: %d", -pw_fs_errno(env->context.cart->storage));
+    return -pw_fs_errno(env->context.cart->storage);
   }
 
   SDL_Log("FD: %d", fd);
@@ -662,8 +662,8 @@ uint32_t w2c_env_0x5F_0x5Fsyscall6(struct w2c_env *env, uint32_t which,
 
   SDL_Log("CLOSE %d", fd);
 
-  if (!pw_fs_close(env->context.cart->dat, fd)) {
-    return -pw_fs_errno(env->context.cart->dat);
+  if (!pw_fs_close(env->context.cart->storage, fd)) {
+    return -pw_fs_errno(env->context.cart->storage);
   }
   return 0;
 }
@@ -683,27 +683,26 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
                                             uint32_t code) {
   switch (code) {
   case 0:
-    // Whether or not there is embedded cart data. Since we _only_ run with
-    // embedded cart data, this is always 1 (i.e. true).
+    // Whether or not there is embedded cart data. Since we _always_ run
+    // with embedded cart data, this is always 1 (i.e. true).
     return 1;
   case 1:
-    // We only ever include a single embedded cart.
-    return 1;
+    return env->context.cart->count;
   case 2: {
-    uint32_t pos = env->data.cartpos++;
-    if (pos < PW_CART_ROM_SIZE) {
-      return env->context.cart->rom[pos];
-    } else {
+    uint32_t index = env->data.cartpos / PW_CART_ROM_SIZE;
+    uint32_t pos = env->data.cartpos++ % PW_CART_ROM_SIZE;
+    if (index >= env->context.cart->count) {
       return 0;
     }
+    return env->context.cart->embedded[index].rom[pos];
   }
   case 4:
-    if (!env->data.cartname.index &&
-        env->data.cartname.pos < PW_CART_NAME_MAX) {
-      return env->context.cart->name[env->data.cartname.pos++];
-    } else {
+    if (env->data.cartname.index >= env->context.cart->count ||
+        env->data.cartname.pos >= PW_CART_NAME_MAX) {
       return 0;
     }
+    return env->context.cart->embedded[env->data.cartname.index]
+        .rom[env->data.cartname.pos++];
   case 5:
     // Browser history push state, no-op.
     return 0;

@@ -189,10 +189,6 @@ struct pw_fs *pw_fs_init(char const *path) {
     SDL_LogDebug(0, "using in-memory cart storage");
   }
 
-  for (size_t i = 0; i < fs->root.count; ++i) {
-    SDL_LogDebug(0, "mounted %s", fs->root.entries[i]->path);
-  }
-
   fs->dev.in.r.type = PW_FS_NODE_STATIC;
   fs->dev.in.r.data = empty_bytes;
   fs->dev.in.r.size = 0;
@@ -349,6 +345,7 @@ static struct pw_fs_entry *find_entry(struct pw_fs *fs, char const *path,
 
   struct pw_fs_entry **e = SDL_bsearch(path, fs->root.entries, fs->root.count,
                                        sizeof(*fs->root.entries), compare);
+
   if (!e) {
     return NULL;
   }

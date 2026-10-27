@@ -11,6 +11,9 @@
 /** The maximum supported PICO-8 cart name size. */
 #define PW_CART_NAME_MAX 64
 
+/** The maximum number of embedded PICO-8 carts. */
+#define PW_CART_EMBEDDED_MAX 32
+
 /** The size of a PICO-8 ROM. */
 #define PW_CART_ROM_SIZE 32768
 
@@ -46,12 +49,20 @@ struct pw_cart_png {
 };
 
 /**
- * A PICO-8 cart, its loaded rom and mounted user data file-system.
+ * PICO-8 cart data.
  */
-struct pw_cart {
+struct pw_cart_data {
   char name[PW_CART_NAME_MAX];
   uint8_t rom[PW_CART_ROM_SIZE];
-  struct pw_fs *dat;
+};
+
+/**
+ * A PICO-8 cart, its loaded embedded ROMs and mounted storage.
+ */
+struct pw_cart {
+  size_t count;
+  struct pw_fs *storage;
+  struct pw_cart_data embedded[];
 };
 
 /**

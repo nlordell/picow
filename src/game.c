@@ -203,7 +203,7 @@ mixdone:
 
   if (game->env->data.state.fssync) {
     game->env->data.state.fssync = false;
-    if (!pw_fs_sync(game->cart->dat)) {
+    if (!pw_fs_sync(game->cart->storage)) {
       SDL_LogWarn(0, "failed to persist user storage: %s", SDL_GetError());
     }
   }

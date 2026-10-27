@@ -1,3 +1,33 @@
+# 27.10.2026
+
+Some progress on the `LOAD("#FOO")` support! It turns out that loading these kinds of carts is a 2 step process:
+
+First, PICO-8 will first try to fetch an `.nfo` on the cart which looks like this:
+
+```text
+lid:cartid-42
+mid:cartid
+title:My Cool Cart
+author:Me
+ts:1970-01-01 00:00:00
+catsub:1792
+```
+
+> I have absolutely no idea what `catsub` is, but it appears to be the same for the few carts that I tried.
+
+Secondly, it will try to load the cart specified by `lid` from disk, and if that fails additionally use the `wget` machinery to try and download it.
+
+A few things to note:
+
+1. The `.nfo` doesn't have to be complete - a simple `lid:$NAME` would work and case PICO-8 to try and load `$NAME.p8.png` (PNG!) via `open()` syscall.
+2. If the file exists (i.e. `open()` succeeds) it will use that instead of trying to `wget` it.
+
+This means that supporting BBS multicarts is possible, and we can do it either:
+
+- automatically by generating `.p8.png` files from ROMs on the fly
+- requiring these kinds of multicarts have `.p8.png` files in their `.p8.dir`s
+- manually setting up a `.p8.tar` files for the filesystem to include the multicarts, and have PICO-w read them in when the FS is setup (we don't read any Tar file ATM, but that _was_ the plan)
+
 # 26.10.2026
 
 We are able to boot! It was mostly mechanically porting the Emscripten glue code to C+SDL3, and not weird surprises. One issue I _do_ have right now is that there is no "QUIT" entry in the pause menu like there is when you export as `.BIN`; I would _love_ for this to work so that I can use this entry as a mechanism to navigate back to the cart selection menu from a running game.

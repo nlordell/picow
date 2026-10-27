@@ -17,6 +17,11 @@ char const *pw_basename(char const *path);
 bool pw_stripext(char *name, size_t sz, char const *path, char const *ext);
 
 /**
+ * Returns whether or not `path` has `ext`.
+ */
+bool pw_hasext(char const *path, char const *ext);
+
+/**
  * Joins multiple components into `path`. returns `false` if `path` is not
  * large enough to fit all of the components.
  *

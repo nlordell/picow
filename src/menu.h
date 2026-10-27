@@ -12,7 +12,7 @@
  */
 struct pw_menu {
   struct pw_carts *carts;
-  struct pw_cart_png *cart;
+  struct pw_cart_png *png;
   enum pw_scale_mode mode;
   struct {
     size_t current;
@@ -41,7 +41,7 @@ bool pw_menu_event(struct pw_menu *menu, SDL_Event *event);
  * Iterate a new frame for the cart selection menu. Sets `cart` to non-`NULL`
  * if a cart was selected to run in the menu.
  */
-bool pw_menu_iterate(struct pw_menu *menu, struct pw_cart_data **cartdat);
+bool pw_menu_iterate(struct pw_menu *menu, struct pw_cart **cart);
 
 /**
  * Renders the cart selection menu.

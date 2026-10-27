@@ -36,11 +36,6 @@ struct pw_game *pw_game_init(SDL_Renderer *renderer, enum pw_scale_mode mode,
     goto error;
   }
 
-  game->userdat = pw_fs_init(NULL);
-  if (!game->userdat) {
-    goto error;
-  }
-
   return game;
 
 error:
@@ -55,9 +50,6 @@ error:
   }
   if (game->input) {
     pw_input_free(game->input);
-  }
-  if (game->userdat) {
-    pw_fs_free(game->userdat);
   }
 
   SDL_free(game);
@@ -74,38 +66,36 @@ void pw_game_free(struct pw_game *game) {
   pw_audio_free(game->audio);
   pw_input_free(game->input);
   pw_env_free(game->env);
-  if (game->cartdat) {
-    pw_cart_data_free(game->cartdat);
+  if (game->cart) {
+    pw_cart_free(game->cart);
   }
-  pw_fs_free(game->userdat);
   SDL_free(game);
 }
 
 bool pw_game_start(struct pw_game *game, struct pw_players *players,
-                   struct pw_cart_data *cartdat) {
+                   struct pw_cart *cart) {
   if (!game) {
     return SDL_InvalidParamError("game");
   }
   if (!players) {
     return SDL_InvalidParamError("players");
   }
-  if (!cartdat) {
-    return SDL_InvalidParamError("cartdat");
+  if (!cart) {
+    return SDL_InvalidParamError("cart");
   }
 
   pw_input_reset(game->input, players);
 
-  if (game->cartdat) {
-    pw_cart_data_free(game->cartdat);
+  if (game->cart) {
+    pw_cart_free(game->cart);
   }
-  game->cartdat = cartdat;
+  game->cart = cart;
 
   if (!pw_env_link(game->env, (struct pw_env_ctx){
                                   .fb = game->fb,
                                   .audio = game->audio,
                                   .input = game->input,
-                                  .cartdat = game->cartdat,
-                                  .userdat = game->userdat,
+                                  .cart = game->cart,
                                   .instance = &game->instance,
                               })) {
     return false;
@@ -213,7 +203,7 @@ mixdone:
 
   if (game->env->data.state.fssync) {
     game->env->data.state.fssync = false;
-    if (!pw_fs_sync(game->userdat)) {
+    if (!pw_fs_sync(game->cart->dat)) {
       SDL_LogWarn(0, "failed to persist user storage: %s", SDL_GetError());
     }
   }

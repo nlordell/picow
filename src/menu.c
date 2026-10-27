@@ -25,14 +25,14 @@ struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts,
     goto error;
   }
 
-  menu->cart = pw_cart_png_init(renderer);
-  if (!menu->cart) {
+  menu->png = pw_cart_png_init(renderer);
+  if (!menu->png) {
     goto error;
   }
 
   if (!menu->carts->count) {
     SDL_LogWarn(0, "empty or missing carts directory");
-  } else if (!pw_cart_png_load(&menu->carts->entries[0], menu->cart)) {
+  } else if (!pw_cart_png_load(&menu->carts->files[0], menu->png)) {
     goto error;
   }
 
@@ -53,8 +53,8 @@ error:
   if (menu->carts) {
     pw_carts_free(menu->carts);
   }
-  if (menu->cart) {
-    pw_cart_png_free(menu->cart);
+  if (menu->png) {
+    pw_cart_png_free(menu->png);
   }
   SDL_free(menu);
   return NULL;
@@ -67,7 +67,7 @@ void pw_menu_free(struct pw_menu *menu) {
   }
 
   pw_carts_free(menu->carts);
-  pw_cart_png_free(menu->cart);
+  pw_cart_png_free(menu->png);
   SDL_free(menu);
 }
 
@@ -176,40 +176,40 @@ bool pw_menu_event(struct pw_menu *menu, SDL_Event *event) {
   return true;
 }
 
-bool pw_menu_iterate(struct pw_menu *menu, struct pw_cart_data **cartdat) {
+bool pw_menu_iterate(struct pw_menu *menu, struct pw_cart **cart) {
   if (!menu) {
     SDL_InvalidParamError("menu");
     return false;
   }
-  if (!cartdat) {
+  if (!cart) {
     SDL_InvalidParamError("cartdat");
     return false;
   }
 
   if (menu->selection.current != menu->selection.next) {
-    if (!pw_cart_png_load(&menu->carts->entries[menu->selection.next],
-                          menu->cart)) {
+    if (!pw_cart_png_load(&menu->carts->files[menu->selection.next],
+                          menu->png)) {
       return false;
     }
     menu->selection.current = menu->selection.next;
   }
 
   if (menu->selection.selected) {
-    *cartdat = pw_cart_data_load(&menu->carts->entries[menu->selection.current],
-                                 menu->cart);
-    if (!*cartdat) {
+    *cart =
+        pw_cart_load(&menu->carts->files[menu->selection.current], menu->png);
+    if (!*cart) {
       return false;
     }
     menu->selection.selected = false;
-    return true;
+  } else {
+    *cart = NULL;
   }
-  *cartdat = NULL;
 
   return true;
 }
 
 bool pw_menu_render(struct pw_menu *menu) {
-  SDL_Texture *png = menu->cart->texture;
+  SDL_Texture *png = menu->png->texture;
   SDL_Renderer *renderer = SDL_GetRendererFromTexture(png);
   if (!renderer) {
     return false;

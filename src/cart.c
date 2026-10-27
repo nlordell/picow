@@ -16,12 +16,6 @@ static bool cart_file_path(struct pw_cart_file *file, char const *dir,
   return true;
 }
 
-static int cmp_cart_entry(void const *a, void const *b) {
-  struct pw_cart_entry const *ea = a;
-  struct pw_cart_entry const *eb = b;
-  return SDL_strcmp(ea->file.name, eb->file.name);
-}
-
 static int cmp_cart_file(void const *a, void const *b) {
   struct pw_cart_file const *fa = a;
   struct pw_cart_file const *fb = b;
@@ -54,69 +48,25 @@ struct pw_carts *pw_carts_list(char const *dir) {
   }
 
   size_t count = (size_t)icount;
-  if (count > SIZE_MAX / sizeof(struct pw_cart_entry)) {
+  if (count > SIZE_MAX / sizeof(struct pw_cart_file)) {
     goto error;
   }
 
-  carts = SDL_malloc(sizeof(struct pw_carts) +
-                     count * sizeof(struct pw_cart_entry));
+  carts = SDL_malloc(sizeof(*carts) + count * sizeof(*carts->files));
   if (!carts) {
     goto error;
   }
   carts->count = 0;
 
   for (size_t i = 0; i < count; i++) {
-    struct pw_cart_entry *entry = &carts->entries[i];
-    if (!cart_file_path(&entry->file, dir, cartfiles[i], ".png")) {
+    struct pw_cart_file *file = &carts->files[i];
+    if (!cart_file_path(file, dir, cartfiles[i], ".png")) {
       goto error;
     }
-    entry->multi = NULL;
-    entry->nmulti = 0;
   }
 
   carts->count = count;
-  SDL_qsort(carts->entries, carts->count, sizeof(*carts->entries),
-            cmp_cart_entry);
-
-  char multidir[PW_CART_PATH_MAX];
-  for (size_t i = 0; i < count; i++) {
-    struct pw_cart_entry *entry = &carts->entries[i];
-
-    // We are _guaranteed_ that `len < PW_PATH_MAX` by construction, and that
-    // it has a `.p8.png` suffix. This allows us to easily add the `.p8.dir`
-    // suffix for the multi-cart directory. Skip carts without a multi-dir.
-    size_t len = SDL_strlcpy(multidir, entry->file.path, PW_CART_PATH_MAX);
-    SDL_memcpy(multidir + len - 3, "dir", 4);
-    if (!SDL_GetPathInfo(multidir, &pinfo) ||
-        pinfo.type != SDL_PATHTYPE_DIRECTORY) {
-      continue;
-    }
-
-    SDL_free(cartfiles);
-    cartfiles = SDL_GlobDirectory(multidir, "*.p8.rom",
-                                  SDL_GLOB_CASEINSENSITIVE, &icount);
-    if (!cartfiles || icount < 0) {
-      goto error;
-    }
-    if (!icount) {
-      continue;
-    }
-
-    entry->nmulti = (size_t)icount;
-    entry->multi = SDL_malloc(entry->nmulti * sizeof(struct pw_cart_file));
-    if (!entry->multi) {
-      goto error;
-    }
-
-    for (size_t j = 0; j < entry->nmulti; j++) {
-      if (!cart_file_path(&entry->multi[j], multidir, cartfiles[j], ".rom")) {
-        goto error;
-      }
-    }
-
-    SDL_qsort(entry->multi, entry->nmulti, sizeof(*entry->multi),
-              cmp_cart_file);
-  }
+  SDL_qsort(carts->files, carts->count, sizeof(*carts->files), cmp_cart_file);
 
   SDL_free(cartfiles);
   return carts;
@@ -137,11 +87,6 @@ void pw_carts_free(struct pw_carts *carts) {
     return;
   }
 
-  for (size_t i = 0; i < carts->count; i++) {
-    if (carts->entries[i].multi) {
-      SDL_free(carts->entries[i].multi);
-    }
-  }
   SDL_free(carts);
 }
 
@@ -175,18 +120,18 @@ static bool blit_image(union pw_png_pixel const *image, SDL_Texture *texture) {
 }
 
 struct pw_cart_png *pw_cart_png_init(SDL_Renderer *renderer) {
-  struct pw_cart_png *cart = SDL_malloc(sizeof(struct pw_cart_png));
-  if (!cart) {
+  struct pw_cart_png *png = SDL_malloc(sizeof(struct pw_cart_png));
+  if (!png) {
     return NULL;
   }
 
-  cart->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                    SDL_TEXTUREACCESS_STREAMING,
-                                    PW_CART_PNG_WIDTH, PW_CART_PNG_HEIGHT);
-  if (!cart->texture) {
+  png->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
+                                   SDL_TEXTUREACCESS_STREAMING,
+                                   PW_CART_PNG_WIDTH, PW_CART_PNG_HEIGHT);
+  if (!png->texture) {
     goto error;
   }
-  if (!SDL_SetTextureScaleMode(cart->texture, SDL_SCALEMODE_NEAREST)) {
+  if (!SDL_SetTextureScaleMode(png->texture, SDL_SCALEMODE_NEAREST)) {
     goto error;
   }
 
@@ -197,30 +142,30 @@ struct pw_cart_png *pw_cart_png_init(SDL_Renderer *renderer) {
     goto error;
   }
 
-  bool ok = blit_image(image, cart->texture);
+  bool ok = blit_image(image, png->texture);
   SDL_free(image);
   if (!ok) {
     goto error;
   }
 
-  SDL_zeroa(cart->rom);
-  return cart;
+  SDL_zeroa(png->rom);
+  return png;
 
 error:
-  pw_cart_png_free(cart);
+  pw_cart_png_free(png);
   return NULL;
 }
 
-void pw_cart_png_free(struct pw_cart_png *cart) {
-  if (!cart) {
-    SDL_InvalidParamError("cart");
+void pw_cart_png_free(struct pw_cart_png *png) {
+  if (!png) {
+    SDL_InvalidParamError("png");
     return;
   }
 
-  if (cart->texture) {
-    SDL_DestroyTexture(cart->texture);
+  if (png->texture) {
+    SDL_DestroyTexture(png->texture);
   }
-  SDL_free(cart);
+  SDL_free(png);
 }
 
 static bool load_cart_png(char const *path, SDL_Texture *texture,
@@ -284,91 +229,65 @@ cleanup:
   return result;
 }
 
-bool pw_cart_png_load(struct pw_cart_entry *entry, struct pw_cart_png *cart) {
-  if (!entry) {
-    SDL_InvalidParamError("entry");
+bool pw_cart_png_load(struct pw_cart_file *file, struct pw_cart_png *png) {
+  if (!file) {
+    SDL_InvalidParamError("file");
     return false;
   }
+  if (!png) {
+    SDL_InvalidParamError("png");
+    return false;
+  }
+
+  return load_cart_png(file->path, png->texture, png->rom);
+}
+
+struct pw_cart *pw_cart_load(struct pw_cart_file *file,
+                             struct pw_cart_png *png) {
+  if (!file) {
+    SDL_InvalidParamError("file");
+    return NULL;
+  }
+
+  struct pw_cart *cart = SDL_calloc(1, sizeof(*cart));
   if (!cart) {
-    SDL_InvalidParamError("cart");
-    return false;
-  }
-
-  return load_cart_png(entry->file.path, cart->texture, cart->rom);
-}
-
-static bool load_cart_rom(char const *path, uint8_t rom[PW_CART_ROM_SIZE]) {
-  SDL_IOStream *stream = SDL_IOFromFile(path, "rb");
-  if (!stream) {
-    return false;
-  }
-
-  bool result = false;
-
-  Sint64 ssize = SDL_GetIOSize(stream);
-  if (ssize != PW_CART_ROM_SIZE) {
-    if (ssize >= 0) {
-      SDL_SetError("cart ROM is incorrect size");
-    }
-    goto cleanup;
-  }
-
-  size_t n = SDL_ReadIO(stream, rom, PW_CART_ROM_SIZE);
-  if (n != PW_CART_ROM_SIZE) {
-    goto cleanup;
-  }
-
-  result = true;
-
-cleanup:
-  result &= SDL_CloseIO(stream);
-  return result;
-}
-
-struct pw_cart_data *pw_cart_data_load(struct pw_cart_entry *entry,
-                                       struct pw_cart_png *cart) {
-  if (!entry) {
-    SDL_InvalidParamError("entry");
     return NULL;
   }
 
-  size_t count = entry->nmulti + 1;
-  struct pw_cart_data *cartdat =
-      SDL_malloc(sizeof(struct pw_cart_data) + count * sizeof(struct pw_cart));
-  if (!cartdat) {
-    return NULL;
-  }
-
-  SDL_strlcpy(cartdat->carts->name, entry->file.name, PW_CART_NAME_MAX);
+  SDL_strlcpy(cart->name, file->name, PW_CART_NAME_MAX);
   if (cart) {
-    SDL_memcpy(cartdat->carts->rom, cart->rom, PW_CART_ROM_SIZE);
-  } else if (!load_cart_png(entry->file.path, NULL, cartdat->carts->rom)) {
+    SDL_memcpy(cart->rom, png->rom, PW_CART_ROM_SIZE);
+  } else if (!load_cart_png(file->path, NULL, cart->rom)) {
     goto error;
   }
 
-  for (size_t i = 1; i < count; ++i) {
-    struct pw_cart *c = &cartdat->carts[i];
-    struct pw_cart_file *f = &entry->multi[i - 1];
-
-    SDL_strlcpy(c->name, f->name, PW_CART_NAME_MAX);
-    if (!load_cart_rom(f->path, c->rom)) {
-      goto error;
-    }
+  // We are _guaranteed_ that `len < PW_PATH_MAX` by construction, and that
+  // it has a `.p8.png` suffix. This allows us to easily add the `.p8.tar`
+  // suffix for the user-data mount.
+  char datpath[PW_CART_PATH_MAX];
+  size_t len = SDL_strlcpy(datpath, file->path, PW_CART_PATH_MAX);
+  SDL_memcpy(datpath + len - 3, "tar", 4);
+  cart->dat = pw_fs_init(datpath);
+  if (!cart->dat) {
+    goto error;
   }
 
-  cartdat->count = count;
-  return cartdat;
+  return cart;
 
 error:
-  pw_cart_data_free(cartdat);
+  if (cart->dat) {
+    pw_fs_free(cart->dat);
+  }
+  SDL_free(cart);
   return NULL;
 }
 
-void pw_cart_data_free(struct pw_cart_data *cartdat) {
-  if (!cartdat) {
-    SDL_InvalidParamError("cartdat");
+void pw_cart_free(struct pw_cart *cart) {
+  if (!cart) {
+    SDL_InvalidParamError("cart");
     return;
   }
 
-  SDL_free(cartdat);
+  pw_fs_free(cart->dat);
+  SDL_free(cart);
 }

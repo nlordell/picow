@@ -4,7 +4,6 @@
 #include "audio.h"
 #include "cart.h"
 #include "fb.h"
-#include "fs.h"
 #include "input.h"
 #include "pico8.h"
 #include "wasmrt.h"
@@ -21,8 +20,7 @@ struct pw_env_ctx {
   struct pw_framebuffer *fb;
   struct pw_audio *audio;
   struct pw_input *input;
-  struct pw_cart_data *cartdat;
-  struct pw_fs *userdat;
+  struct pw_cart *cart;
   struct w2c_pico8 *instance;
 };
 

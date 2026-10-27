@@ -22,8 +22,7 @@ struct pw_game {
   struct pw_framebuffer *fb;
   struct pw_audio *audio;
   struct pw_input *input;
-  struct pw_cart_data *cartdat;
-  struct pw_fs *userdat;
+  struct pw_cart *cart;
 };
 
 /**
@@ -41,7 +40,7 @@ void pw_game_free(struct pw_game *game);
  * Starts a PICO-8 game.
  */
 bool pw_game_start(struct pw_game *game, struct pw_players *players,
-                   struct pw_cart_data *cartdat);
+                   struct pw_cart *cart);
 
 /**
  * Handles SDL events for game state.

@@ -208,6 +208,12 @@ uint32_t wasm_rt_memory_load32_unchecked(struct wasm_rt_memory_t const *mem,
                                          uint32_t addr);
 
 /**
+ * Loads a 32-bit word from memory, returning `false` if out of bounds.
+ */
+bool wasm_rt_memory_load32_checked(struct wasm_rt_memory_t const *mem,
+                                   uint32_t addr, uint32_t *value);
+
+/**
  * Loads a NUL-terminated string from memory.
  *
  * It copies at most `sz - 1` bytes and ensures that `buf` always ends with

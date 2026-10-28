@@ -90,4 +90,9 @@ void pw_env_free(struct w2c_env *env);
  */
 bool pw_env_link(struct w2c_env *env, struct pw_env_ctx context);
 
+/**
+ * Returns whether or not a shutdown is requested.
+ */
+bool pw_env_shutdown(struct w2c_env *env);
+
 #endif

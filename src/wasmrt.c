@@ -72,12 +72,17 @@ void wasm_rt_trap_unregister(void) {
   wasm_rt_trap_handler = NULL;
 }
 
-void wasm_rt_memory_check(struct wasm_rt_memory_t const *mem, uint32_t addr,
-                          uint32_t len) {
+static inline bool memory_oob(struct wasm_rt_memory_t const *mem, uint32_t addr,
+                              uint32_t len) {
   // While memory address 0 is _technically_ allowed in Wasm, we reject it in
   // our memory bounds checking, as nothing should ask us to write to it.
   uint32_t end = addr + len;
-  if (len && UNLIKELY(!addr || end < addr || end > mem->size)) {
+  return len && (!addr || end < addr || end > mem->size);
+}
+
+void wasm_rt_memory_check(struct wasm_rt_memory_t const *mem, uint32_t addr,
+                          uint32_t len) {
+  if (UNLIKELY(memory_oob(mem, addr, len))) {
     wasm_rt_trap(WASM_RT_TRAP_OOB);
   }
 }
@@ -121,6 +126,15 @@ uint32_t wasm_rt_memory_load32_unchecked(struct wasm_rt_memory_t const *mem,
   SDL_memcpy(&value, mem->data_end - addr - sizeof(value), sizeof(value));
 #endif
   return value;
+}
+
+bool wasm_rt_memory_load32_checked(struct wasm_rt_memory_t const *mem,
+                                   uint32_t addr, uint32_t *value) {
+  if (UNLIKELY(memory_oob(mem, addr, sizeof(*value)))) {
+    return false;
+  }
+  *value = wasm_rt_memory_load32_unchecked(mem, addr);
+  return true;
 }
 
 size_t wasm_rt_memory_loada(struct wasm_rt_memory_t const *mem, uint32_t addr,

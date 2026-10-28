@@ -27,6 +27,11 @@
  *
  * Besides, no platforms with these extra features supported, you are probably
  * better off using PICO-8 directly anyway.
+ *
+ * Note that we explicitely disable stack depth checks. This _may_ cause stack
+ * overflows on systems with a small stack space. We should consider turning
+ * this on in case we ever observe this issue. That being said, if we do get
+ * into a situation where we observe a stack overflow, the game crashed anyway.
  */
 
 #define WASM_RT_MEMCHECK_GUARD_PAGES 0

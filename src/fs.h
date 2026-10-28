@@ -88,12 +88,28 @@ enum pw_fs_open_flag {
 };
 
 /**
+ * PICO-8 file stat.
+ */
+struct pw_fs_stat {
+  uint32_t mode;
+  uint64_t size;
+};
+
+/**
  * PICO-8 compatible seek position.
  */
 enum pw_fs_seek_whence {
   PW_SEEK_SET = 0,
   PW_SEEK_CUR = 1,
   PW_SEEK_END = 2,
+};
+
+/**
+ * PICO-8 file descriptor operation.
+ */
+enum pw_fs_cntl_op {
+  PW_F_GETFL = 3,
+  PW_F_SETFL = 4,
 };
 
 /**
@@ -106,6 +122,7 @@ enum pw_fs_errno {
   PW_ENOMEM = 12,
   PW_EACCES = 13,
   PW_EEXIST = 17,
+  PW_ENOTDIR = 20,
   PW_EINVAL = 22,
   PW_EMFILE = 24,
   PW_ENOTTY = 25,
@@ -149,6 +166,11 @@ bool pw_fs_open(struct pw_fs *fs, char const *path, enum pw_fs_open_flag flags,
                 pw_fd *fd);
 
 /**
+ * Stats a file.
+ */
+bool pw_fs_stat(struct pw_fs *fs, char const *path, struct pw_fs_stat *stat);
+
+/**
  * Closes a file stream.
  */
 bool pw_fs_close(struct pw_fs *fs, pw_fd fd);
@@ -158,6 +180,15 @@ bool pw_fs_close(struct pw_fs *fs, pw_fd fd);
  */
 bool pw_fs_seek(struct pw_fs *fs, pw_fd fd, int64_t offset,
                 enum pw_fs_seek_whence whence, int64_t *newpos);
+
+/**
+ * Modify a file descriptor.
+ *
+ * `arg` is used for both passing in an argument for an operation and
+ * returning a result for one.
+ */
+bool pw_fs_cntl(struct pw_fs *fs, pw_fd fd, enum pw_fs_cntl_op op,
+                int32_t *arg);
 
 /**
  * Return a readonly buffer of size `*sz` to the contents of the file. It

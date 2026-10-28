@@ -97,10 +97,10 @@ static bool blit_image(union pw_png_pixel const *image, SDL_Texture *texture) {
     return false;
   }
 
+  // Make sure that the surface dimensions match our expectations, and that
+  // the surface pixels buffer properly aligned.
   if (surface->w != PW_CART_PNG_WIDTH || surface->h != PW_CART_PNG_HEIGHT ||
-      surface->pitch != PW_CART_PNG_WIDTH * 4 ||
-      surface->format != SDL_PIXELFORMAT_RGBA32 ||
-      (uintptr_t)surface->pixels % sizeof(uint32_t)) {
+      surface->format != SDL_PIXELFORMAT_RGBA32) {
     SDL_UnlockTexture(texture);
     SDL_SetError("invalid cart PNG surface");
     return false;
@@ -108,12 +108,16 @@ static bool blit_image(union pw_png_pixel const *image, SDL_Texture *texture) {
 
   // Copy over the raw image data to the surface, while clearing the
   // steganographic encoding of the cart data.
-  uint32_t *pixels = surface->pixels;
-  for (size_t i = 0; i < PW_CART_PNG_WIDTH * PW_CART_PNG_HEIGHT; i++) {
-    union pw_png_pixel px = image[i];
-    px.raw &= 0xfcfcfcfc;
-    px.ch.a |= 0x03;
-    pixels[i] = px.raw;
+  for (size_t y = 0; y < PW_CART_PNG_HEIGHT; y++) {
+    union pw_png_pixel const *row = image + y * PW_CART_PNG_WIDTH;
+    uint8_t *pixels = (uint8_t *)surface->pixels + y * surface->pitch;
+
+    for (size_t x = 0; x < PW_CART_PNG_WIDTH; x++) {
+      union pw_png_pixel px = row[x];
+      px.raw &= 0xfcfcfcfc;
+      px.ch.a |= 0x03;
+      SDL_memcpy(pixels + x * sizeof(px), &px, sizeof(px));
+    }
   }
 
   SDL_UnlockTexture(texture);
@@ -294,10 +298,13 @@ struct pw_cart *pw_cart_load(struct pw_cart_file *file,
   // only works for embedded carts. In order to support all cases, we read
   // through our storage and add any valid
   size_t count = 1;
-  for (size_t i = 0; i < storage->root.count && count < PW_CART_EMBEDDED_MAX;
-       ++i) {
+  for (size_t i = 0; i < storage->root.count; ++i) {
     struct pw_fs_entry *e = storage->root.entries[i];
     if (!embedded_cart(e, NULL)) {
+      continue;
+    }
+    if (count >= PW_CART_EMBEDDED_MAX) {
+      SDL_LogWarn(0, "ignoring cart past embedding limit %s", e->path);
       continue;
     }
     ++count;
@@ -308,7 +315,7 @@ struct pw_cart *pw_cart_load(struct pw_cart_file *file,
   }
 
   SDL_strlcpy(cart->embedded->name, file->name, PW_CART_NAME_MAX);
-  if (cart) {
+  if (png) {
     SDL_memcpy(cart->embedded->rom, png->rom, PW_CART_ROM_SIZE);
   } else if (!load_cart_png(file->path, NULL, cart->embedded->rom)) {
     goto error;

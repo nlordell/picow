@@ -67,6 +67,7 @@ void pw_game_free(struct pw_game *game) {
   pw_input_free(game->input);
   pw_env_free(game->env);
   if (game->cart) {
+    pw_fs_sync(game->cart->storage);
     pw_cart_free(game->cart);
   }
   SDL_free(game);

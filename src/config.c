@@ -5,6 +5,7 @@
 // Windows), so detect whether or not it is there and avoid command line
 // parsing if it is not available.
 #if !defined(PW_NO_CLI) && (defined(__unix__) || defined(__APPLE__))
+#define _POSIX_C_SOURCE 200809L
 #include <unistd.h>
 #endif
 

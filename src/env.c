@@ -802,9 +802,9 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
   case 33:
     return (uint32_t)pw_input_get_pointer_lock(env->context.input);
   case 34:
-    // Whether or not `pico8_mouse` is set - we always keep track of the mouse
-    // so this is always true.
-    return 1;
+    // Whether or not `pico8_mouse` is set - since we use SDL_GetMouseState to
+    // provide mouse updates to PICO-8, keep this as "false".
+    return 0;
   case 35: {
     struct pw_coordinates pos;
     pw_input_mouse(env->context.input, &pos);
@@ -848,10 +848,22 @@ uint32_t w2c_env_0x5Femscripten_asm_const_i(struct w2c_env *env,
     // do this as our SDL application handles them already; no-op.
     return 0;
   case 45:
-    // The touch PICO-8 button state, note this only ever considers left mouse
-    // button clicks, so mask appropriately.
-    return (uint32_t)(pw_input_mouse(env->context.input, NULL) &
-                      PW_MOUSE_BUTTON_LEFT);
+    // When querying the PICO-8 mouse state this way, it expects PICO-8's
+    // internal mouse ordering, and not SDL's, so remap it.
+    {
+      uint32_t result = 0;
+      enum pw_mouse_button b = pw_input_mouse(env->context.input, NULL);
+      if (b & PW_MOUSE_BUTTON_LEFT) {
+        result |= 1;
+      }
+      if (b & PW_MOUSE_BUTTON_RIGHT) {
+        result |= 2;
+      }
+      if (b & PW_MOUSE_BUTTON_MIDDLE) {
+        result |= 4;
+      }
+      return result;
+    }
   case 46:
   case 48:
     // Machinery for creating directories, we have implicit directories in our

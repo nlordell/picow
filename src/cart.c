@@ -297,19 +297,16 @@ struct pw_cart *pw_cart_load(struct pw_cart_file *file,
   // While `LOAD("CART.P8")` works with the filesystem, `RELOAD("CART.P8")`
   // only works for embedded carts. In order to support all cases, we read
   // through our storage and add any valid
-  size_t count = 1;
-  for (size_t i = 0; i < storage->root.count; ++i) {
+  size_t max_count = 1;
+  for (size_t i = 0;
+       i < storage->root.count && max_count < PW_CART_EMBEDDED_MAX; ++i) {
     struct pw_fs_entry *e = storage->root.entries[i];
     if (!embedded_cart(e, NULL)) {
       continue;
     }
-    if (count >= PW_CART_EMBEDDED_MAX) {
-      SDL_LogWarn(0, "ignoring cart past embedding limit %s", e->path);
-      continue;
-    }
-    ++count;
+    ++max_count;
   }
-  cart = SDL_calloc(1, sizeof(*cart) + count * sizeof(*cart->embedded));
+  cart = SDL_calloc(1, sizeof(*cart) + max_count * sizeof(*cart->embedded));
   if (!cart) {
     goto error;
   }
@@ -321,7 +318,8 @@ struct pw_cart *pw_cart_load(struct pw_cart_file *file,
     goto error;
   }
 
-  for (size_t i = 0, j = 1; i < storage->root.count && j < count; ++i) {
+  size_t count = 1;
+  for (size_t i = 0; i < storage->root.count; ++i) {
     struct pw_fs_entry *e = storage->root.entries[i];
 
     char const *fn;
@@ -330,15 +328,20 @@ struct pw_cart *pw_cart_load(struct pw_cart_file *file,
       continue;
     }
 
-    struct pw_cart_data *d = cart->embedded + j;
+    if (count >= max_count) {
+      SDL_LogWarn(0, "ignoring cart past embedding limit: %s", fn);
+      continue;
+    }
+
+    struct pw_cart_data *d = cart->embedded + count;
     if (!pw_stripext(d->name, PW_CART_NAME_MAX, fn, ".png") ||
         !decode_cart_png(b->data, b->size, NULL, d->rom)) {
       SDL_LogWarn(0, "malformed embedded cart %s", e->path);
-      goto error;
+      continue;
     }
 
     SDL_LogDebug(0, "embedding cart %s", d->name);
-    ++j;
+    ++count;
   }
 
   cart->count = count;

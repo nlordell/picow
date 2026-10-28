@@ -1,6 +1,3 @@
-#include <errno.h>
-#include <stdio.h>
-
 // We don't have `getopt` on all platforms (notably, it is not available on
 // Windows), so detect whether or not it is there and avoid command line
 // parsing if it is not available.
@@ -8,6 +5,9 @@
 #define _POSIX_C_SOURCE 200809L
 #include <unistd.h>
 #endif
+
+#include <errno.h>
+#include <stdio.h>
 
 #include <SDL3/SDL_filesystem.h>
 

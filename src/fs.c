@@ -180,6 +180,11 @@ struct pw_fs *pw_fs_init(char const *path) {
         free_entry(fs->root.entries[i]);
       }
       fs->root.count = 1;
+
+      // In case the Tar is corrupt, do not clobber it with an empty tar
+      // and fallback to in-memory cart storage.
+      SDL_free(fs->path);
+      fs->path = NULL;
     }
 
     pw_tar_free(tar);
@@ -187,11 +192,10 @@ struct pw_fs *pw_fs_init(char const *path) {
 
     fs->dirty = false;
   } else if (path && SDL_GetPathInfo(path, NULL)) {
-    SDL_LogWarn(0, "corrupt cart storage: %s", SDL_GetError());
+    SDL_LogWarn(0, "cannot access cart storage: %s", SDL_GetError());
 
-    // In case of a corrupt cart storage, do not clobber it (in case it is
-    // a file intended for something else, and instead fallback to in-memory
-    // storage; just to be sure.
+    // In case the Tar file exists but we cannot access it, fall back to
+    // in-memory cart storage and prevent writing over the file.
     SDL_free(fs->path);
     fs->path = NULL;
 
@@ -267,6 +271,14 @@ bool pw_fs_sync(struct pw_fs *fs) {
     fs->dirty = false;
     return true;
   }
+
+  // Currently, we re-write the entire archive every time we sync it
+  // to the file-system. This is a bit wasteful (and can wear storage
+  // devices). That being said, the "dirty" flag paired with the fact
+  // that PICO-8 does not seem to write often to disk and this tar is
+  // typically quite small, makes this acceptable for now. Log that we
+  // are writing to disk to keep an eye on how often it happens.
+  SDL_LogDebug(0, "writing cart storage to disk %s", fs->path);
 
   bool ok = false;
   char *tmp = NULL;
@@ -400,7 +412,10 @@ static struct pw_fs_entry *create_entry(struct pw_fs *fs, char const *path) {
   }
   sort_entries(&fs->root);
 
+  // We added a new file, mark the file-system as dirty to ensure a new Tar
+  // entry gets created for our new file.
   fs->dirty = true;
+
   return e;
 
 error:
@@ -425,6 +440,10 @@ bool pw_fs_open(struct pw_fs *fs, char const *path, enum pw_fs_open_flag flags,
   if (!fd) {
     fs->err = PW_EINVAL;
     return SDL_InvalidParamError("fd");
+  }
+  if (flags & PW_O_DIRECTORY) {
+    fs->err = PW_ENOTDIR;
+    return SDL_InvalidParamError("flags");
   }
 
   int32_t f = 0;
@@ -486,7 +505,10 @@ bool pw_fs_open(struct pw_fs *fs, char const *path, enum pw_fs_open_flag flags,
   s->node = &e->node;
   s->pos = 0;
   if (flags & PW_O_TRUNC) {
-    fs->dirty = true;
+    // Make sure that our truncation persists to disk for files.
+    if (e->node.type == PW_FS_NODE_BUFFER) {
+      fs->dirty = true;
+    }
     e->node.w.size = 0;
   }
 
@@ -817,7 +839,12 @@ uint8_t *pw_fs_write(struct pw_fs *fs, pw_fd fd, uint32_t len) {
   w->size = SDL_max(w->size, end);
   s->pos = end;
 
-  fs->dirty = true;
+  // In case we are writting to a file's buffer, and not just to stdout
+  // or stderr, make the file system as dirty.
+  if (w->type == PW_FS_NODE_BUFFER) {
+    fs->dirty = true;
+  }
+
   return buffer;
 }
 

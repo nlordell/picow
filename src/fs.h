@@ -85,6 +85,7 @@ enum pw_fs_open_flag {
   PW_O_EXCL = 0200,
   PW_O_TRUNC = 01000,
   PW_O_APPEND = 02000,
+  PW_O_DIRECTORY = 0200000,
 };
 
 /**

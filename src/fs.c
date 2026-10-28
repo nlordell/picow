@@ -183,6 +183,7 @@ struct pw_fs *pw_fs_init(char const *path) {
     }
 
     pw_tar_free(tar);
+    tar = NULL;
   } else if (path) {
     SDL_LogWarn(0, "could not open cart storage: %s", SDL_GetError());
   } else {

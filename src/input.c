@@ -366,8 +366,8 @@ static bool update_mouse(struct pw_input *input, struct pw_framebuffer *fb) {
 
   struct pw_coordinates pos;
   struct pw_coordinates rel;
-  if (!pw_fb_coordinates(fb, x, y, &pos) ||
-      !pw_fb_coordinates(fb, xrel, yrel, &rel)) {
+  if (!pw_fb_coordinates(fb, x, y, false, &pos) ||
+      !pw_fb_coordinates(fb, xrel, yrel, true, &rel)) {
     return false;
   }
 
@@ -390,8 +390,12 @@ static bool update_mouse(struct pw_input *input, struct pw_framebuffer *fb) {
   input->mouse.pos.x = SDL_clamp(pos.x, 0, PW_FB_WIDTH - 1);
   input->mouse.pos.y = SDL_clamp(pos.y, 0, PW_FB_HEIGHT - 1);
 
-  input->mouse.rel.x += rel.x;
-  input->mouse.rel.y += rel.y;
+  // PICO-8 reports relative mouse motion in different units than the
+  // absolute mouse positions. In paricular, it seems to expect a scale of
+  // 4: under pointer lock, PICO-8 will increase `STAT(32)` by 1 for every
+  // `STAT(38)` moved by 4. Convert the units.
+  input->mouse.rel.x += rel.x * PW_MOUSE_RELATIVE_SCALE;
+  input->mouse.rel.y += rel.y * PW_MOUSE_RELATIVE_SCALE;
 
   return true;
 }
@@ -555,7 +559,14 @@ bool pw_input_poll(struct pw_input *input, union pw_input_event *event) {
     event->mouse.xrel = (int32_t)input->mouse.rel.x;
     event->mouse.yrel = (int32_t)input->mouse.rel.y;
 
-    SDL_zerop(&input->mouse.rel);
+    // Perserve inter-frame fractional mouse movements. This matters
+    // because the FB pixels are very big, so moving your mouse slowly
+    // (less than a single pixel per frame) would effectively cause it
+    // to not move over time.
+    float unused;
+    input->mouse.rel.x = SDL_modff(input->mouse.rel.x, &unused);
+    input->mouse.rel.y = SDL_modff(input->mouse.rel.y, &unused);
+
     return true;
   }
 
@@ -563,6 +574,14 @@ bool pw_input_poll(struct pw_input *input, union pw_input_event *event) {
 }
 
 bool pw_input_set_pointer_lock(struct pw_input *input, bool lock) {
+  // TODO(nlordell): Unfortunately, we don't have access to PICO-8's exact
+  // mouse position. Since it compute it internally based on relative mouse
+  // movement, and because of different clamping and rounding semantics, it
+  // is possible (i.e. likely) that we "jump" positions by a few coordinates
+  // when exiting pointer lock mode, as it will start reading the system's
+  // mouse coordinates which will disagree with its internal values. If we
+  // did have PICO-8's mouse coordinates somehow, we should first warp the
+  // mouse with `SDL_WarpMouseInWindow` to fix the jump.
   return SDL_SetWindowRelativeMouseMode(input->window, lock);
 }
 

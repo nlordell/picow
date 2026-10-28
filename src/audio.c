@@ -3,6 +3,11 @@
 #include "audio.h"
 
 struct pw_audio *pw_audio_init(void) {
+  struct pw_audio *audio = SDL_calloc(1, sizeof(*audio));
+  if (!audio) {
+    return NULL;
+  }
+
   // PICO-8 exposes a `_mix(len0, len1)` function for copying audio data
   // from an internal buffer to the host's audio context. From the
   // Emscripten bundle, we see a few things:
@@ -20,19 +25,12 @@ struct pw_audio *pw_audio_init(void) {
       .channels = 1,
       .freq = 22050,
   };
-  SDL_AudioStream *stream = SDL_OpenAudioDeviceStream(
-      SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-  if (!stream) {
-    return NULL;
+  audio->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+                                            &spec, NULL, NULL);
+  if (!audio->stream) {
+    SDL_LogWarn(0, "starting without audio");
   }
 
-  struct pw_audio *audio = SDL_calloc(1, sizeof(*audio));
-  if (!audio) {
-    SDL_DestroyAudioStream(stream);
-    return NULL;
-  }
-
-  audio->stream = stream;
   return audio;
 }
 
@@ -196,8 +194,8 @@ bool pw_audio_unlock(struct pw_audio *audio) {
     return SDL_InvalidParamError("audio");
   }
 
-  size_t i = audio->lock / PW_AUDIO_BUFFER_MAX;
-  size_t len = audio->lock % PW_AUDIO_BUFFER_MAX;
+  size_t i = (audio->lock - 1) / PW_AUDIO_BUFFER_MAX;
+  size_t len = (audio->lock - 1) % PW_AUDIO_BUFFER_MAX + 1;
 
   if (!SDL_LockAudioStream(audio->stream)) {
     return false;

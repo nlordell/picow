@@ -3,6 +3,7 @@
 
 #include <setjmp.h>
 
+#include <SDL3/SDL_endian.h>
 #include <SDL3/SDL_stdinc.h>
 
 #if SDL_HAS_BUILTIN(__builtin_expect)

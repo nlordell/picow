@@ -50,7 +50,7 @@ bool pw_fb_iterate(struct pw_framebuffer *fb);
  * integer, meaning it is safe to cast to `int32_t`.
  */
 bool pw_fb_coordinates(struct pw_framebuffer *fb, float wx, float wy,
-                       struct pw_coordinates *coords);
+                       bool relative, struct pw_coordinates *coords);
 
 /**
  * Locks the framebuffer for writing.

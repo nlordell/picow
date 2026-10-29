@@ -172,8 +172,13 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
   }
 
   if (state->scene == PW_SCENE_GAME) {
-    if (!pw_game_iterate(state->game)) {
+    bool shutdown;
+    if (!pw_game_iterate(state->game, &shutdown)) {
       return failf("failed to update PICO-8 game state");
+    }
+
+    if (shutdown) {
+      state->scene = PW_SCENE_CART_SELECTION;
     }
   }
 

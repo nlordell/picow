@@ -36,6 +36,10 @@ void pw_input_free(struct pw_input *input) {
   SDL_free(input);
 }
 
+static void clear_queue(struct pw_keyboard_queue *queue) {
+  queue->start = queue->end = 0;
+}
+
 bool pw_input_reset(struct pw_input *input, struct pw_players *players) {
   if (!input) {
     return SDL_InvalidParamError("input");
@@ -47,6 +51,9 @@ bool pw_input_reset(struct pw_input *input, struct pw_players *players) {
   bool connected[PW_PLAYERS_MAX];
   input->nplayers = pw_players_status(players, connected);
   SDL_zeroa(input->players);
+
+  clear_queue(&input->keyboard.scancodes);
+  clear_queue(&input->keyboard.scancodes);
 
   return true;
 }

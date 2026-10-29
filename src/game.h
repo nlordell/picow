@@ -51,7 +51,7 @@ bool pw_game_event(struct pw_game *game, struct pw_players *players,
 /**
  * Iterate a new frame for the game state.
  */
-bool pw_game_iterate(struct pw_game *game);
+bool pw_game_iterate(struct pw_game *game, bool *shutdown);
 
 /**
  * Renders the game state.

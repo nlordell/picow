@@ -17,6 +17,7 @@ struct pw_menu {
   struct {
     size_t current;
     size_t next;
+    bool valid;
     bool selected;
   } selection;
 };

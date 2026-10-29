@@ -3,6 +3,18 @@
 #include "input.h"
 #include "menu.h"
 
+static bool load_cart(struct pw_menu *menu, size_t i) {
+  struct pw_cart_file *file = &menu->carts->files[i];
+  menu->selection.valid = pw_cart_png_load(file, menu->png);
+  if (!menu->selection.valid) {
+    SDL_LogWarn(0, "malformed cart '%s': %s", file->name, SDL_GetError());
+    if (!pw_cart_png_reset(menu->png)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts,
                              enum pw_scale_mode mode) {
   if (!renderer) {
@@ -14,11 +26,10 @@ struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts,
     return NULL;
   }
 
-  struct pw_menu *menu = SDL_malloc(sizeof(*menu));
+  struct pw_menu *menu = SDL_calloc(1, sizeof(*menu));
   if (!menu) {
     return NULL;
   }
-  SDL_zerop(menu);
 
   menu->carts = pw_carts_list(carts);
   if (!menu->carts) {
@@ -32,7 +43,8 @@ struct pw_menu *pw_menu_init(SDL_Renderer *renderer, char const *carts,
 
   if (!menu->carts->count) {
     SDL_LogWarn(0, "empty or missing carts directory");
-  } else if (!pw_cart_png_load(&menu->carts->files[0], menu->png)) {
+    menu->selection.valid = false;
+  } else if (!load_cart(menu, 0)) {
     goto error;
   }
 
@@ -187,23 +199,22 @@ bool pw_menu_iterate(struct pw_menu *menu, struct pw_cart **cart) {
   }
 
   if (menu->selection.current != menu->selection.next) {
-    if (!pw_cart_png_load(&menu->carts->files[menu->selection.next],
-                          menu->png)) {
+    if (!load_cart(menu, menu->selection.next)) {
       return false;
     }
     menu->selection.current = menu->selection.next;
   }
 
-  if (menu->selection.selected) {
+  if (menu->selection.valid && menu->selection.selected) {
     *cart =
         pw_cart_load(&menu->carts->files[menu->selection.current], menu->png);
     if (!*cart) {
       return false;
     }
-    menu->selection.selected = false;
   } else {
     *cart = NULL;
   }
+  menu->selection.selected = false;
 
   return true;
 }

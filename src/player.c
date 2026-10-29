@@ -43,7 +43,8 @@ static bool add_gamepad(struct pw_players *players,
 
   players->gamepads[i] = SDL_OpenGamepad(event->which);
   if (!players->gamepads[i]) {
-    return false;
+    SDL_LogWarn(0, "failed to open gamepad: %s", SDL_GetError());
+    return true;
   }
 
   SDL_LogDebug(0, "connected gamepad for player %zu", i + 1);

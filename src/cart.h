@@ -93,6 +93,11 @@ void pw_cart_png_free(struct pw_cart_png *png);
 bool pw_cart_png_load(struct pw_cart_file *file, struct pw_cart_png *png);
 
 /**
+ * Resets a cart to its initial empty state.
+ */
+bool pw_cart_png_reset(struct pw_cart_png *png);
+
+/**
  * Loads a cart from a file, including mounting its user data file-system.
  *
  * Optionally specify a loaded cart PNG to copy the ROM from instead of

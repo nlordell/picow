@@ -458,7 +458,7 @@ enum pw_window_flags pw_input_window(struct pw_input *input) {
 
   SDL_WindowFlags flags = SDL_GetWindowFlags(input->window);
   if (!(flags &
-        (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED))) {
+        (SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED))) {
     result |= PW_WINDOW_VISIBLE;
   }
   if (flags & SDL_WINDOW_INPUT_FOCUS) {

@@ -1,0 +1,17 @@
+ARG VITASDK_VERSION=2026.08-minimal-20260924.2
+FROM docker.io/vitasdk/vitasdk:${VITASDK_VERSION}
+
+ARG SDL3_VERSION=3.4.16
+WORKDIR /tmp
+RUN curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-$SDL3_VERSION.tar.gz" \
+        | tar -xz && \
+    cmake -S "SDL3-$SDL3_VERSION" \
+        -B sdl3-build \
+        -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
+        -DCMAKE_BUILD_TYPE=Release && \
+    cmake --build sdl3-build --parallel "$(nproc)" && \
+    cmake --install sdl3-build && \
+    rm -rf "SDL3-$SDL3_VERSION" sdl3-build
+
+WORKDIR /pw
+CMD ["make", "PORT=vita"]

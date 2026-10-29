@@ -1,4 +1,5 @@
 #include <SDL3/SDL_log.h>
+#include <SDL3/SDL_version.h>
 
 #include "audio.h"
 
@@ -177,16 +178,12 @@ cleanup:
 static void data_complete(void *userdata, const void *buf, int buflen) {
   (void)buflen;
 
-  struct pw_audio *audio = userdata;
-  for (size_t i = 0; i < SDL_arraysize(audio->buffers); ++i) {
-    struct pw_audio_buffer *b = audio->buffers + i;
-    if (b->data == buf && b->inuse) {
-      b->inuse = false;
-      return;
-    }
+  struct pw_audio_buffer *buffer = userdata;
+  if (buffer->data != buf || !buffer->inuse) {
+    SDL_LogWarn(0, "unexpected audio buffer completion");
+    return;
   }
-
-  SDL_LogWarn(0, "could not find completed in-use buffer");
+  buffer->inuse = false;
 }
 
 bool pw_audio_unlock(struct pw_audio *audio) {
@@ -209,8 +206,17 @@ bool pw_audio_unlock(struct pw_audio *audio) {
   }
 
   size_t sz = len * sizeof(*buffer->data);
+
+#if SDL_VERSION_ATLEAST(3, 4, 0)
   ok = SDL_PutAudioStreamDataNoCopy(audio->stream, buffer->data, sz,
-                                    data_complete, audio);
+                                    data_complete, buffer);
+#else
+  ok = SDL_PutAudioStreamData(audio->stream, buffer->data, sz);
+  if (ok) {
+    data_complete(buffer, buffer->data, sz);
+  }
+#endif
+
   if (!ok) {
     buffer->inuse = false;
   }

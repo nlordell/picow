@@ -4,7 +4,7 @@ PICO-w provides a minimal launcher for the officially exported PICO-8 Wasm runti
 
 ## TODOs
 
-- [ ] Add clipboard support
+- [x] Add clipboard support
 - [ ] Improve audio error handling
 - [x] Add `.p8.tar` support
 - [x] Add `wget` shim for `.nfo` requests

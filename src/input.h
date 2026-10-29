@@ -97,6 +97,14 @@ struct pw_mouse {
 };
 
 /**
+ * The PICO-8 cliboard buffer state.
+ */
+struct pw_clipboard {
+  char *buffer;
+  size_t size;
+};
+
+/**
  * A PICO-8 input event.
  *
  * This is only a subset of SDL events that the PICO-8 engine uses.
@@ -134,6 +142,7 @@ struct pw_input {
   enum pw_button players[PW_PLAYERS_MAX];
   struct pw_keyboard keyboard;
   struct pw_mouse mouse;
+  struct pw_clipboard clipboard;
 };
 
 /**
@@ -200,6 +209,21 @@ enum pw_mouse_button pw_input_mouse(struct pw_input *input,
  * Can specify `NULL` to ignore coordinate.
  */
 void pw_input_wheel(struct pw_input *input, int32_t *dx, int32_t *dy);
+
+/**
+ * Gets a writable pointer to the clipboard buffer.
+ */
+char *pw_input_clipboard(struct pw_input *input, size_t size);
+
+/**
+ * Commits the clipboard buffer to the system clipboard.
+ */
+bool pw_input_clipboard_commit(struct pw_input *input);
+
+/**
+ * Fetches the system clipboard into our clipboard buffer.
+ */
+bool pw_input_clipboard_fetch(struct pw_input *input, size_t *len);
 
 /**
  * Polls for the next input event for the PICO-8 engine.

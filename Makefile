@@ -5,11 +5,12 @@ AR     ?= ar
 HOSTCC ?= cc
 PICO8  ?= pico8
 WASM2C ?= wasm2c
+TAR    ?= tar
 
 ARCH       ?= $(shell uname -m)
 CFLAGS     ?= -std=c99 -Wall -Wextra -O2 -MMD -Isrc -Ilib -I$(SYSTEM) \
-            $(shell pkg-config sdl3 --cflags)
-HOSTCFLAGS ?= -std=c99 -Wall -Wextra -O2 -MMD
+              $(shell pkg-config sdl3 --cflags)
+HOSTCFLAGS ?= -std=c99 -Wall -Wextra -O2
 LDFLAGS    ?= $(shell pkg-config sdl3 --libs) -lm
 W2CFLAGS   ?= --disable-tail-call
 
@@ -20,6 +21,7 @@ SYSTEM := build/system
 
 SRC := $(wildcard src/*.c) $(SYSTEM)/pico8.c $(SYSTEM)/sysroot.c
 OBJ := $(patsubst %.c,$(OUT)/%.o,$(SRC:build/%=%))
+SYS := $(addprefix $(SYSTEM)/,pico8.c pico8.h sysroot.c sysroot.h wasm-rt.h)
 
 .PHONY: all
 all: $(TARGET)/picow ;
@@ -37,17 +39,37 @@ $(OUT)/system/%.o: $(SYSTEM)/%.c
 	@ mkdir -p $(dir $@)
 	@ $(CC) $(CFLAGS) -Wno-unused -Wno-unused-parameter -c $< -o $@
 
-$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c: $(SYSTEM)/pico8.wasm
+ifdef SYSTEMTAR
+
+$(SYS): $(SYSTEM)/.systemtar ;
+$(SYSTEM)/.systemtar: $(SYSTEMTAR)
+	@ echo "TAR\t$(SYS)"
+	@ mkdir -p $(dir $@)
+	@ $(TAR) -xzf $< -C $(dir $@)
+	@ touch -c $(SYS)
+	@ touch $@
+
+else
+
+$(SYSTEM)/system.tar.gz: $(SYS)
+	@ echo "TAR\t$@"
+	@ $(TAR) -czf $@ -C $(SYSTEM) $(^:$(SYSTEM)/%=%)
+
+$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c $(SYSTEM)/wasm-rt.h: $(SYSTEM)/.pico8 ;
+$(SYSTEM)/.pico8: $(SYSTEM)/pico8.wasm
 	@ echo "WASM2C\t$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c"
 	@ $(WASM2C) $(W2CFLAGS) $< -o $(SYSTEM)/pico8.c
 	@ echo '#include "wasmrt.h"' > $(SYSTEM)/wasm-rt.h
+	@ touch $@
 
-$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c: $(TOOLS)/generate-sysroot \
-                                         $(SYSTEM)/pico8.data.pod \
-                                         $(SYSTEM)/unknown.p8.png \
-                                         $(SYSTEM)/font.png
+$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c: $(SYSTEM)/.sysroot ;
+$(SYSTEM)/.sysroot: $(TOOLS)/generate-sysroot \
+                    $(SYSTEM)/pico8.data.pod \
+                    $(SYSTEM)/unknown.p8.png \
+                    $(SYSTEM)/font.png
 	@ echo "TOOL\t$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c"
 	@ $< $(SYSTEM)
+	@ touch $@
 
 $(SYSTEM)/pico8.data.pod: $(TOOLS)/extract-data-pod $(SYSTEM)/pico8.js
 	@ echo "TOOL\t$@"
@@ -67,6 +89,8 @@ $(SYSTEM)/%.png: carts/%.p8
 	@ echo "PICO8\t$@"
 	@ mkdir -p $(dir $@)
 	@ $(PICO8) $< -export $@ >/dev/null
+
+endif
 
 $(TOOLS)/%: tools/%.c
 	@ echo "CC\t$@"

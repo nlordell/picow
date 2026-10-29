@@ -64,7 +64,6 @@ struct w2c_env {
     } state;
     uint32_t btn;
     uint8_t gpio[PW_ENV_GPIO_SIZE];
-    size_t cliplen;
   } data;
 };
 

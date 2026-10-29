@@ -97,7 +97,7 @@ struct pw_mouse {
 };
 
 /**
- * The PICO-8 cliboard buffer state.
+ * The PICO-8 clipboard buffer state.
  */
 struct pw_clipboard {
   char *buffer;

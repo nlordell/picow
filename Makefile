@@ -1,3 +1,4 @@
+-include config.mk
 -include port/$(PORT)/config.mk
 
 CC     ?= cc

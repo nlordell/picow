@@ -1,2 +1,2 @@
-build/
-config.mk
+/build/
+/config.mk

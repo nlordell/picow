@@ -57,15 +57,15 @@ $(SYSTEM)/system.tar.gz: $(SYS)
 	@ echo "TAR\t$@"
 	@ $(TAR) -czf $@ -C $(SYSTEM) $(^:$(SYSTEM)/%=%)
 
-$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c $(SYSTEM)/wasm-rt.h: $(SYSTEM)/.pico8 ;
-$(SYSTEM)/.pico8: $(SYSTEM)/pico8.wasm
+$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c $(SYSTEM)/wasm-rt.h: $(SYSTEM)/pico8.stamp ;
+$(SYSTEM)/pico8.stamp: $(SYSTEM)/pico8.wasm
 	@ echo "WASM2C\t$(SYSTEM)/pico8.h $(SYSTEM)/pico8.c"
 	@ $(WASM2C) $(W2CFLAGS) $< -o $(SYSTEM)/pico8.c
 	@ echo '#include "wasmrt.h"' > $(SYSTEM)/wasm-rt.h
 	@ touch $@
 
-$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c: $(SYSTEM)/.sysroot ;
-$(SYSTEM)/.sysroot: $(TOOLS)/generate-sysroot \
+$(SYSTEM)/sysroot.h $(SYSTEM)/sysroot.c: $(SYSTEM)/sysroot.stamp ;
+$(SYSTEM)/sysroot.stamp: $(TOOLS)/generate-sysroot \
                     $(SYSTEM)/pico8.data.pod \
                     $(SYSTEM)/unknown.p8.png \
                     $(SYSTEM)/font.png

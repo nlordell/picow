@@ -13,6 +13,10 @@ TITLEID := PICO00008
 CFLAGS  += -mcpu=cortex-a9
 LDFLAGS += -Wl,-q -Wl,--defsym=__sce_headroom=0x10000 -lScePower_stub
 
+PATCH ?= patch
+OBJ   := $(filter-out $(OUT)/system/pico8.o,$(OBJ)) \
+         $(OUT)/port/vita/system/pico8.o
+
 port: $(TARGET)/picow.vpk
 
 $(TARGET)/picow.vpk: $(TARGET)/eboot.bin $(TARGET)/param.sfo
@@ -35,3 +39,14 @@ $(OUT)/port/vita/src/vita.o: port/vita/src/vita.c
 	@ echo "CC\t$@"
 	@ mkdir -p $(dir $@)
 	@ $(CC) $(CFLAGS) -c $< -o $@
+
+$(OUT)/port/vita/system/pico8.c: $(SYSTEM)/pico8.c port/vita/src/pico8.patch
+	@ echo "PATCH\t$@"
+	@ mkdir -p $(dir $@)
+	@ $(PATCH) -s -o $@.tmp $(SYSTEM)/pico8.c < port/vita/src/pico8.patch
+	@ mv $@.tmp $@
+
+$(OUT)/port/vita/system/pico8.o: $(OUT)/port/vita/system/pico8.c \
+                                 $(SYSTEM)/pico8.h $(SYSTEM)/wasm-rt.h
+	@ echo "CC\t$@"
+	@ $(CC) $(CFLAGS) -O3 -Wno-unused -Wno-unused-parameter -c $< -o $@

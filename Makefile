@@ -37,10 +37,14 @@ $(OUT)/src/%.o: src/%.c $(SYSTEM)/pico8.h $(SYSTEM)/sysroot.h
 	@ echo "CC\t$@"
 	@ mkdir -p $(dir $@)
 	@ $(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/system/%.o: $(SYSTEM)/%.c
+$(OUT)/system/sysroot.o: $(SYSTEM)/sysroot.c
 	@ echo "CC\t$@"
 	@ mkdir -p $(dir $@)
-	@ $(CC) $(CFLAGS) -Wno-unused -Wno-unused-parameter -c $< -o $@
+	@ $(CC) $(CFLAGS) -c $< -o $@
+$(OUT)/system/pico8.o: $(SYSTEM)/pico8.c
+	@ echo "CC\t$@"
+	@ mkdir -p $(dir $@)
+	@ $(CC) $(CFLAGS) -O3 -Wno-unused -Wno-unused-parameter -c $< -o $@
 
 ifdef SYSTEMTAR
 

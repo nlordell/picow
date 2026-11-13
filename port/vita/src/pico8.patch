@@ -1,0 +1,57 @@
+Patches the `wasm2c` output of the PICO-8 engine for the PS Vita. The engine
+is too slow on the Vita for demanding carts, so trade safety for speed:
+
+* Remove the bounds checks on every Web Assembly memory access
+* Replace Emscripten's `memcpy` and `memset`, which are compiled to Web
+  Assembly as word-by-word loops
+
+This needs to be manually updated in case of a new PICO-8 version (which
+would produce different `pico8.c` output):
+
+    diff -u --label a/pico8.c --label b/pico8.c pico8.c pico8.patched.c
+
+--- a/pico8.c
++++ b/pico8.c
+@@ -187,15 +187,11 @@
+   WASM_RT_CHECK_BASE(mem);
+ #else
+ #if WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE_FOR_THIS_MODULE
+-#define MEMCHECK_DEFAULT32(mem, local_memory_size, a, t)     \
+-  WASM_RT_CHECK_BASE(mem);                                   \
+-  if (UNLIKELY(a + (uint64_t)sizeof(t) > local_memory_size)) \
+-    TRAP(OOB);
++#define MEMCHECK_DEFAULT32(mem, local_memory_size, a, t) \
++  WASM_RT_CHECK_BASE(mem);
+ #else
+ #define MEMCHECK_DEFAULT32(mem, local_memory_size, a, t) \
+-  WASM_RT_CHECK_BASE(mem);                               \
+-  if (UNLIKELY(a + (uint64_t)sizeof(t) > mem->size))     \
+-    TRAP(OOB);
++  WASM_RT_CHECK_BASE(mem);
+ #endif
+ #endif
+ 
+@@ -337456,6 +337452,11 @@
+ }
+ 
+ u32 w2c_pico8_0x5Fmemcpy_0(w2c_pico8* instance, u32 var_p0, u32 var_p1, u32 var_p2) {
++  wasm_rt_memory_copy(instance->w2c_env_memory, var_p0, var_p1, var_p2);
++  return var_p0;
++}
++
++static u32 w2c_pico8_0x5Fmemcpy_0_wasm(w2c_pico8* instance, u32 var_p0, u32 var_p1, u32 var_p2) {
+   u32 var_l3 = 0, var_l4 = 0, var_l5 = 0;
+   FUNC_PROLOGUE;
+   uint8_t* const wasm_rt_local_memory_base = (instance->w2c_env_memory)->data;
+@@ -337686,6 +337687,11 @@
+ }
+ 
+ u32 w2c_pico8_0x5Fmemset_0(w2c_pico8* instance, u32 var_p0, u32 var_p1, u32 var_p2) {
++  wasm_rt_memory_set(instance->w2c_env_memory, var_p0, var_p2, (uint8_t)var_p1);
++  return var_p0;
++}
++
++static u32 w2c_pico8_0x5Fmemset_0_wasm(w2c_pico8* instance, u32 var_p0, u32 var_p1, u32 var_p2) {
+   u32 var_l3 = 0, var_l4 = 0, var_l5 = 0, var_l6 = 0;
+   FUNC_PROLOGUE;
+   uint8_t* const wasm_rt_local_memory_base = (instance->w2c_env_memory)->data;

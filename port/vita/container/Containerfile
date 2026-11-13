@@ -1,7 +1,11 @@
-ARG VITASDK_VERSION=2026.08-minimal-20260924.2
+ARG VITASDK_VERSION=2026.08-minimal
 FROM docker.io/vitasdk/vitasdk:${VITASDK_VERSION}
 
-ARG SDL3_VERSION=3.4.16
+RUN apt-get -y update && \
+    apt-get install -y --no-install-recommends patch && \
+    rm -rf /var/lib/apt/lists/*
+
+ARG SDL3_VERSION=3.4.20
 WORKDIR /tmp
 RUN curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-$SDL3_VERSION.tar.gz" \
         | tar -xz && \
